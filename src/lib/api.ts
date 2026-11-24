@@ -16,14 +16,27 @@ function resolveBaseUrl(): string {
   const fromEnv = process.env.EXPO_PUBLIC_API_URL;
   if (fromEnv) return fromEnv.replace(/\/$/, '');
 
-  // Saat dev, pakai IP mesin yang menjalankan Metro agar HP fisik bisa mengakses backend.
-  const host = Constants.expoConfig?.hostUri?.split(':')[0];
-  if (host && Platform.OS !== 'web') return `http://${host}:5000/api/v1`;
+  // Saat dev, ambil IP mesin yang menjalankan Metro agar HP fisik bisa mengakses backend.
+  // Periksa beberapa kemungkinan properti host dari Expo (expoConfig, expoGoConfig, atau linkingUri).
+  const rawHost =
+    Constants.expoConfig?.hostUri ??
+    (Constants as Record<string, any>).expoGoConfig?.debuggerHost ??
+    (Constants.linkingUri ? Constants.linkingUri.replace(/^[a-zA-Z0-9_-]+:\/\//, '') : undefined);
+
+  const host = rawHost?.split(':')[0];
+  if (host && host !== 'localhost' && host !== '127.0.0.1' && Platform.OS !== 'web') {
+    return `http://${host}:5000/api/v1`;
+  }
+
   if (Platform.OS === 'android') return 'http://10.0.2.2:5000/api/v1';
   return 'http://localhost:5000/api/v1';
 }
 
 export const API_URL = resolveBaseUrl();
+
+if (__DEV__) {
+  console.log('[Tixo API] Target Base URL:', API_URL);
+}
 
 export class ApiError extends Error {
   constructor(
@@ -56,7 +69,10 @@ export async function request<T>(path: string, { method = 'GET', body, token }: 
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-  } catch {
+  } catch (err) {
+    if (__DEV__) {
+      console.warn('[Tixo API] Gagal terhubung ke:', `${API_URL}${path}`, err);
+    }
     throw new ApiError('Tidak dapat terhubung ke server. Periksa koneksi kamu.', 0, 'NETWORK_ERROR');
   }
 

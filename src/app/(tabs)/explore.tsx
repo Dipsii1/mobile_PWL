@@ -1,6 +1,14 @@
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,7 +16,8 @@ import { EventRow } from '@/components/tixo/event-row';
 import { Icon } from '@/components/tixo/icon';
 import { PressableScale } from '@/components/tixo/pressable-scale';
 import { EASE_OUT, T, TAB_INSET } from '@/constants/tixo';
-import { CATEGORIES, CATEGORY_ICON, EVENTS, type Category } from '@/data/events';
+import { CATEGORIES, CATEGORY_ICON, type Category, type TixoEvent } from '@/data/events';
+import { EventService, transformToTixoEvent } from '@/services/event.service';
 
 type TileCategory = Exclude<Category, 'Semua'>;
 
@@ -19,23 +28,68 @@ const TILE_COLOR: Record<TileCategory, { tint: string; soft: string }> = {
   Festival: { tint: '#E5487A', soft: '#E5487A26' },
 };
 
-const TILES = CATEGORIES.filter((c): c is TileCategory => c !== 'Semua').map((c) => ({
-  name: c,
-  count: EVENTS.filter((e) => e.category === c).length,
-  ...TILE_COLOR[c],
-}));
-
 export default function ExploreScreen() {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Category>('Semua');
+  const [events, setEvents] = useState<TixoEvent[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadEvents = useCallback(async () => {
+    try {
+      const res = await EventService.getAll();
+      const list = (res?.data || []).map(transformToTixoEvent);
+      setEvents(list);
+    } catch {
+      setEvents([]);
+    } finally {
+      setIsLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let ignore = false;
+    EventService.getAll()
+      .then((res) => {
+        if (!ignore) {
+          const list = (res?.data || []).map(transformToTixoEvent);
+          setEvents(list);
+        }
+      })
+      .catch(() => {
+        if (!ignore) {
+          setEvents([]);
+        }
+      })
+      .finally(() => {
+        if (!ignore) {
+          setIsLoading(false);
+        }
+      });
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadEvents();
+  }, [loadEvents]);
 
   const q = query.trim().toLowerCase();
-  const results = EVENTS.filter(
+  const results = events.filter(
     (e) =>
       (category === 'Semua' || e.category === category) &&
       (q === '' || e.title.toLowerCase().includes(q) || e.place.toLowerCase().includes(q)),
   );
+
+  const tiles = CATEGORIES.filter((c): c is TileCategory => c !== 'Semua').map((c) => ({
+    name: c,
+    count: events.filter((e) => e.category === c).length,
+    ...TILE_COLOR[c],
+  }));
 
   return (
     <View className="flex-1 bg-page">
@@ -43,6 +97,14 @@ export default function ExploreScreen() {
       <ScrollView
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={T.accent}
+            colors={[T.accent]}
+          />
+        }
         contentContainerStyle={{
           paddingTop: insets.top + 12,
           paddingBottom: insets.bottom + TAB_INSET + 24,
@@ -50,14 +112,14 @@ export default function ExploreScreen() {
         contentContainerClassName="px-6">
         <Animated.View entering={FadeInDown.duration(360).easing(EASE_OUT)}>
           <Text className="text-[28px] font-extrabold tracking-tight text-fg">Jelajah</Text>
-          <Text className="mt-1 text-[14px] text-muted">Temukan acara seru di sekitarmu.</Text>
+          <Text className="mt-1 text-[14px] text-muted">Temukan konser dan acara seru di sekitarmu.</Text>
 
           <View className="mt-5 h-14 flex-row items-center gap-3 rounded-2xl bg-card px-4">
             <Icon name="search" size={22} color={T.muted} />
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Cari acara atau lokasi"
+              placeholder="Cari konser, festival, lokasi…"
               placeholderTextColor="#71717A"
               returnKeyType="search"
               accessibilityLabel="Cari acara"
@@ -78,7 +140,7 @@ export default function ExploreScreen() {
         <Animated.View
           entering={FadeInDown.delay(100).duration(380).easing(EASE_OUT)}
           className="mt-6 flex-row flex-wrap justify-between gap-y-3">
-          {TILES.map((tile) => {
+          {tiles.map((tile) => {
             const active = category === tile.name;
             return (
               <PressableScale
@@ -116,17 +178,26 @@ export default function ExploreScreen() {
         </Animated.View>
 
         <View className="mt-3 gap-3">
-          {results.map((ev, i) => (
-            <EventRow key={ev.id} event={ev} index={i} />
-          ))}
-          {results.length === 0 && (
+          {isLoading ? (
+            <View className="items-center py-12">
+              <ActivityIndicator size="small" color={T.accent} />
+              <Text className="mt-2 text-xs text-muted">Memuat acara…</Text>
+            </View>
+          ) : results.length > 0 ? (
+            results.map((ev, i) => <EventRow key={ev.id} event={ev} index={i} />)
+          ) : (
             <Animated.View entering={FadeIn.duration(240)} className="items-center py-12">
-              <View
-                className="h-16 w-16 items-center justify-center rounded-3xl bg-accent-soft">
+              <View className="h-16 w-16 items-center justify-center rounded-3xl bg-accent-soft">
                 <Icon name="search_off" size={30} color={T.accent} />
               </View>
-              <Text className="mt-4 text-base font-bold text-fg">Belum ada yang cocok</Text>
-              <Text className="mt-1 text-[13px] text-muted">Coba kata kunci atau kategori lain.</Text>
+              <Text className="mt-4 text-base font-bold text-fg">
+                {events.length === 0 ? 'Belum Ada Konser' : 'Belum Ada yang Cocok'}
+              </Text>
+              <Text className="mt-1 text-center text-[13px] text-muted px-6">
+                {events.length === 0
+                  ? 'Saat ini belum ada konser yang tersedia.'
+                  : 'Coba gunakan kata kunci atau pilih kategori lain.'}
+              </Text>
             </Animated.View>
           )}
         </View>
