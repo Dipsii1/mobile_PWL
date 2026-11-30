@@ -1,6 +1,6 @@
 import { request } from '@/lib/api';
 import type { BackendEvent, EventListResult, EventQuery } from '@/types/event.types';
-import type { Category, TixoEvent } from '@/data/events';
+import { CATEGORY_ICON, type Category, type TixoEvent } from '@/data/events';
 
 const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
 const DAY_NAMES = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
@@ -39,7 +39,10 @@ export function transformToTixoEvent(event: BackendEvent): TixoEvent {
   const venueName = event.venue?.name || 'Venue';
   const place = `${venueName}${cityName}`;
 
-  const categoryName = (event.category?.name || 'Musik') as Exclude<Category, 'Semua'>;
+  const rawCat = event.category?.name || 'Musik';
+  const categoryName = (['Musik', 'Olahraga', 'Seminar', 'Festival'].find(
+    (c) => c.toLowerCase() === rawCat.toLowerCase(),
+  ) || 'Musik') as Exclude<Category, 'Semua'>;
 
   return {
     id: String(event.id),
@@ -50,7 +53,7 @@ export function transformToTixoEvent(event: BackendEvent): TixoEvent {
     month,
     place,
     price: minPrice > 0 ? formatRupiah(minPrice) : 'Gratis',
-    icon: 'music_note',
+    icon: CATEGORY_ICON[categoryName] || 'music_note',
     tint: '#FF4D00',
     tintSoft: '#FF4D0026',
     image: event.banner || event.thumbnail || undefined,
