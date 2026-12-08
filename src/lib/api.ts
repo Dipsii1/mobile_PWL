@@ -53,13 +53,15 @@ type RequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   token?: string | null;
+  signal?: AbortSignal;
 };
 
-export async function request<T>(path: string, { method = 'GET', body, token }: RequestOptions = {}) {
+export async function request<T>(path: string, { method = 'GET', body, token, signal }: RequestOptions = {}) {
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
       method,
+      signal,
       // Refresh token dikirim backend sebagai cookie httpOnly.
       credentials: 'include',
       headers: {

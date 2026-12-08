@@ -1,5 +1,5 @@
 import { request } from '@/lib/api';
-import type { BackendEvent, EventListResult, EventQuery } from '@/types/event.types';
+import type { BackendEvent, BackendEventDetail, EventListResult, EventQuery } from '@/types/event.types';
 import { CATEGORY_ICON, type Category, type TixoEvent } from '@/data/events';
 
 const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
@@ -61,7 +61,7 @@ export function transformToTixoEvent(event: BackendEvent): TixoEvent {
 }
 
 export const EventService = {
-  getAll: (query?: EventQuery) => {
+  getAll: (query?: EventQuery, signal?: AbortSignal) => {
     const params = new URLSearchParams();
     if (query?.page) params.set('page', String(query.page));
     if (query?.limit) params.set('limit', String(query.limit));
@@ -71,8 +71,9 @@ export const EventService = {
     if (query?.date) params.set('date', query.date);
 
     const qs = params.toString() ? `?${params.toString()}` : '';
-    return request<EventListResult>(`/events${qs}`);
+    return request<EventListResult>(`/events${qs}`, { signal });
   },
 
-  getById: (id: string | number) => request<BackendEvent>(`/events/${id}`),
+  getById: (id: string | number, signal?: AbortSignal) =>
+    request<BackendEventDetail>(`/events/${encodeURIComponent(id)}`, { signal }),
 };

@@ -1,106 +1,49 @@
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
+import { useEffect, useState } from 'react';
+import { KeyboardAvoidingView, RefreshControl, ScrollView, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Chip } from '@/components/tixo/chip';
+import { EventFeedState } from '@/components/tixo/event-feed-state';
 import { EventRow } from '@/components/tixo/event-row';
+import { Field } from '@/components/tixo/field';
 import { Icon } from '@/components/tixo/icon';
 import { PressableScale } from '@/components/tixo/pressable-scale';
-import { EASE_OUT, T, TAB_INSET } from '@/constants/tixo';
-import { CATEGORIES, CATEGORY_ICON, type Category, type TixoEvent } from '@/data/events';
-import { EventService, transformToTixoEvent } from '@/services/event.service';
+import { rise, T, TAB_INSET } from '@/constants/tixo';
+import { CATEGORIES, CATEGORY_ICON } from '@/data/events';
+import { useEventList } from '@/hooks/use-events';
 
-type TileCategory = Exclude<Category, 'Semua'>;
-
-const TILE_COLOR: Record<TileCategory, { tint: string; soft: string }> = {
-  Musik: { tint: T.accent, soft: T.accentSoft },
-  Olahraga: { tint: '#0EA472', soft: '#0EA47226' },
-  Seminar: { tint: '#2563EB', soft: '#2563EB26' },
-  Festival: { tint: '#E5487A', soft: '#E5487A26' },
-};
+const PAGE_SIZE = 12;
 
 export default function ExploreScreen() {
   const insets = useSafeAreaInsets();
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<Category>('Semua');
-  const [events, setEvents] = useState<TixoEvent[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-
-  const loadEvents = useCallback(async () => {
-    try {
-      const res = await EventService.getAll();
-      const list = (res?.data || []).map(transformToTixoEvent);
-      setEvents(list);
-    } catch {
-      setEvents([]);
-    } finally {
-      setIsLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+  const [input, setInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('');
+  const [page, setPage] = useState(1);
+  const { data, isLoading, error, reload } = useEventList(page, PAGE_SIZE, search, category);
 
   useEffect(() => {
-    let ignore = false;
-    EventService.getAll()
-      .then((res) => {
-        if (!ignore) {
-          const list = (res?.data || []).map(transformToTixoEvent);
-          setEvents(list);
-        }
-      })
-      .catch(() => {
-        if (!ignore) {
-          setEvents([]);
-        }
-      })
-      .finally(() => {
-        if (!ignore) {
-          setIsLoading(false);
-        }
-      });
-    return () => {
-      ignore = true;
-    };
-  }, []);
-
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    loadEvents();
-  }, [loadEvents]);
-
-  const q = query.trim().toLowerCase();
-  const results = events.filter(
-    (e) =>
-      (category === 'Semua' || e.category === category) &&
-      (q === '' || e.title.toLowerCase().includes(q) || e.place.toLowerCase().includes(q)),
-  );
-
-  const tiles = CATEGORIES.filter((c): c is TileCategory => c !== 'Semua').map((c) => ({
-    name: c,
-    count: events.filter((e) => e.category === c).length,
-    ...TILE_COLOR[c],
-  }));
+    const query = input.trim();
+    if (query === search) return;
+    const timer = setTimeout(() => {
+      setSearch(query);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [input, search]);
 
   return (
-    <View className="flex-1 bg-page">
+    <KeyboardAvoidingView behavior="padding" className="flex-1 bg-page">
       <StatusBar style="light" />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
+            refreshing={!!data && isLoading}
+            onRefresh={reload}
             tintColor={T.accent}
             colors={[T.accent]}
           />
@@ -108,100 +51,86 @@ export default function ExploreScreen() {
         contentContainerStyle={{
           paddingTop: insets.top + 12,
           paddingBottom: insets.bottom + TAB_INSET + 24,
-        }}
-        contentContainerClassName="px-6">
-        <Animated.View entering={FadeInDown.duration(360).easing(EASE_OUT)}>
-          <Text className="text-[28px] font-extrabold tracking-tight text-fg">Jelajah</Text>
-          <Text className="mt-1 text-[14px] text-muted">Temukan konser dan acara seru di sekitarmu.</Text>
+          paddingLeft: insets.left + 20,
+          paddingRight: insets.right + 20,
+        }}>
+        <View className="w-full max-w-[720px] self-center">
+          <Animated.View entering={rise()}>
+            <View className="gap-4">
+              <Text accessibilityRole="header" className="text-[28px] font-extrabold tracking-tight text-fg">Jelajah</Text>
+              <Field
+                label="Cari acara"
+                icon="search"
+                value={input}
+                onChangeText={setInput}
+                placeholder="Judul atau kata kunci"
+                maxLength={255}
+                returnKeyType="search"
+                accessibilityLabel="Cari acara"
+                right={input.length > 0 ? (
+                  <PressableScale
+                    onPress={() => setInput('')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Hapus pencarian"
+                    className="h-12 w-12 items-center justify-center">
+                    <Icon name="close" size={18} color={T.muted} />
+                  </PressableScale>
+                ) : undefined}
+              />
+              <View className="flex-row flex-wrap gap-2">
+                {CATEGORIES.map((name) => {
+                  const slug = name === 'Semua' ? '' : name.toLowerCase();
+                  return (
+                    <Chip
+                      key={name}
+                      label={name}
+                      icon={CATEGORY_ICON[name]}
+                      selected={category === slug}
+                      onPress={() => {
+                        setCategory(slug);
+                        setPage(1);
+                      }}
+                    />
+                  );
+                })}
+              </View>
+            </View>
+          </Animated.View>
 
-          <View className="mt-5 h-14 flex-row items-center gap-3 rounded-2xl bg-card px-4">
-            <Icon name="search" size={22} color={T.muted} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Cari konser, festival, lokasi…"
-              placeholderTextColor="#71717A"
-              returnKeyType="search"
-              accessibilityLabel="Cari acara"
-              className="h-full flex-1 text-[15px] font-medium text-fg"
-            />
-            {query.length > 0 && (
-              <Pressable
-                onPress={() => setQuery('')}
-                accessibilityLabel="Hapus pencarian"
-                accessibilityRole="button"
-                className="h-8 w-8 items-center justify-center rounded-full bg-line">
-                <Icon name="close" size={16} color={T.muted} />
-              </Pressable>
+          <View className="mt-6 gap-3">
+            {isLoading && !data && <EventFeedState isLoading message="Memuat acara…" />}
+            {error && <EventFeedState message={error} onRetry={reload} />}
+            {data && (
+              <>
+                <Text accessibilityRole="header" className="text-base font-bold text-fg">{data.total} acara</Text>
+                {data.data.map((event) => <EventRow event={event} key={event.id} />)}
+                {data.data.length === 0 && <EventFeedState message="Belum ada acara yang cocok." />}
+                {data.totalPages > 1 && (
+                  <View className="mt-3 flex-row items-center justify-between gap-2">
+                    <PressableScale
+                      onPress={() => setPage(page - 1)}
+                      disabled={page <= 1}
+                      accessibilityRole="button"
+                      accessibilityLabel="Halaman sebelumnya"
+                      className={`h-12 w-12 items-center justify-center rounded-full bg-card ${page <= 1 ? 'opacity-40' : ''}`}>
+                      <Icon name="chevron_left" size={22} />
+                    </PressableScale>
+                    <Text className="text-sm text-muted">Halaman {page} dari {data.totalPages}</Text>
+                    <PressableScale
+                      onPress={() => setPage(page + 1)}
+                      disabled={page >= data.totalPages}
+                      accessibilityRole="button"
+                      accessibilityLabel="Halaman berikutnya"
+                      className={`h-12 w-12 items-center justify-center rounded-full bg-card ${page >= data.totalPages ? 'opacity-40' : ''}`}>
+                      <Icon name="chevron_right" size={22} />
+                    </PressableScale>
+                  </View>
+                )}
+              </>
             )}
           </View>
-        </Animated.View>
-
-        <Animated.View
-          entering={FadeInDown.delay(100).duration(380).easing(EASE_OUT)}
-          className="mt-6 flex-row flex-wrap justify-between gap-y-3">
-          {tiles.map((tile) => {
-            const active = category === tile.name;
-            return (
-              <PressableScale
-                key={tile.name}
-                onPress={() => setCategory(active ? 'Semua' : tile.name)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                style={active ? { backgroundColor: tile.tint } : undefined}
-                className={`h-[104px] w-[48.5%] justify-between rounded-3xl p-4 ${active ? '' : 'bg-card'}`}>
-                <View
-                  style={{ backgroundColor: active ? 'rgba(255,255,255,0.22)' : tile.soft }}
-                  className="h-10 w-10 items-center justify-center rounded-2xl">
-                  <Icon name={CATEGORY_ICON[tile.name]} size={22} color={active ? '#fff' : tile.tint} />
-                </View>
-                <View className="flex-row items-end justify-between">
-                  <Text className={`text-[15px] font-bold ${active ? 'text-white' : 'text-fg'}`}>
-                    {tile.name}
-                  </Text>
-                  <Text className={`text-xs font-semibold ${active ? 'text-white/80' : 'text-muted'}`}>
-                    {tile.count} acara
-                  </Text>
-                </View>
-              </PressableScale>
-            );
-          })}
-        </Animated.View>
-
-        <Animated.View
-          layout={LinearTransition.duration(220)}
-          className="mt-7 flex-row items-center justify-between">
-          <Text className="text-lg font-extrabold text-fg">
-            {category === 'Semua' ? 'Semua acara' : category}
-          </Text>
-          <Text className="text-[13px] font-semibold text-muted">{results.length} hasil</Text>
-        </Animated.View>
-
-        <View className="mt-3 gap-3">
-          {isLoading ? (
-            <View className="items-center py-12">
-              <ActivityIndicator size="small" color={T.accent} />
-              <Text className="mt-2 text-xs text-muted">Memuat acara…</Text>
-            </View>
-          ) : results.length > 0 ? (
-            results.map((ev, i) => <EventRow key={ev.id} event={ev} index={i} />)
-          ) : (
-            <Animated.View entering={FadeIn.duration(240)} className="items-center py-12">
-              <View className="h-16 w-16 items-center justify-center rounded-3xl bg-accent-soft">
-                <Icon name="search_off" size={30} color={T.accent} />
-              </View>
-              <Text className="mt-4 text-base font-bold text-fg">
-                {events.length === 0 ? 'Belum Ada Konser' : 'Belum Ada yang Cocok'}
-              </Text>
-              <Text className="mt-1 text-center text-[13px] text-muted px-6">
-                {events.length === 0
-                  ? 'Saat ini belum ada konser yang tersedia.'
-                  : 'Coba gunakan kata kunci atau pilih kategori lain.'}
-              </Text>
-            </Animated.View>
-          )}
         </View>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }

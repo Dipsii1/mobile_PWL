@@ -1,52 +1,31 @@
-import { memo } from 'react';
+import { router } from 'expo-router';
 import { Text, View } from 'react-native';
-import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 
-import { EASE_OUT, stagger, T } from '@/constants/tixo';
-import type { TixoEvent } from '@/data/events';
+import { T } from '@/constants/tixo';
+import { formatEventDate, getStartingPrice } from '@/lib/event';
+import type { BackendEvent } from '@/types/event.types';
 
+import { EventArt } from './event-art';
 import { Icon } from './icon';
 import { PressableScale } from './pressable-scale';
 
-export const EventRow = memo(function EventRow({ event, index }: { event: TixoEvent; index: number }) {
+export function EventRow({ event }: { event: BackendEvent }) {
   return (
-    <Animated.View
-      entering={FadeInDown.delay(stagger(index)).duration(320).easing(EASE_OUT)}
-      exiting={FadeOut.duration(120)}
-      layout={LinearTransition.duration(220)}>
-      <PressableScale
-        scaleTo={0.97}
-        accessibilityRole="button"
-        accessibilityLabel={`${event.title}, ${event.date}`}
-        className="flex-row items-center gap-4 rounded-3xl bg-card p-3 pr-4">
-        <View
-          style={{ backgroundColor: event.tintSoft }}
-          className="h-16 w-16 items-center justify-center rounded-2xl">
-          <Text style={{ color: event.tint }} className="text-xl font-extrabold leading-6">
-            {event.day}
-          </Text>
-          <Text style={{ color: event.tint }} className="text-[10px] font-bold tracking-widest">
-            {event.month}
-          </Text>
-        </View>
-        <View className="flex-1">
-          <Text numberOfLines={1} className="text-[15px] font-bold text-fg">
-            {event.title}
-          </Text>
-          <View className="mt-1 flex-row items-center gap-1">
-            <Icon name="location_on" size={14} color={T.muted} />
-            <Text numberOfLines={1} className="flex-1 text-xs text-muted">
-              {event.place}
-            </Text>
-          </View>
-          <Text className="mt-1.5 text-xs font-bold" style={{ color: event.tint }}>
-            {event.price}
-          </Text>
-        </View>
-        <View className="h-9 w-9 items-center justify-center rounded-full bg-line">
-          <Icon name="arrow_forward" size={18} color={T.fg} />
-        </View>
-      </PressableScale>
-    </Animated.View>
+    <PressableScale
+      onPress={() => router.push({ pathname: '/event/[id]', params: { id: String(event.id) } })}
+      accessibilityRole="button"
+      className="flex-row items-center gap-3 rounded-3xl border border-line bg-card p-3">
+      <View className="h-20 w-[60px] overflow-hidden rounded-xl bg-line">
+        <EventArt uri={event.thumbnail || event.banner} />
+      </View>
+      <View className="flex-1 gap-1">
+        <Text numberOfLines={2} className="text-[15px] font-bold text-fg">{event.title}</Text>
+        <Text numberOfLines={1} className="text-xs text-muted">
+          {[formatEventDate(event.start_at), event.venue?.city?.name].filter(Boolean).join(' · ')}
+        </Text>
+        <Text numberOfLines={1} className="text-xs font-bold text-glow">{getStartingPrice(event)}</Text>
+      </View>
+      <Icon name="chevron_right" size={20} color={T.muted} />
+    </PressableScale>
   );
-});
+}

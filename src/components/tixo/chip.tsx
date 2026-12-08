@@ -16,6 +16,7 @@ export function Chip({ label, icon, selected, onPress }: ChipProps) {
   return (
     <PressableScale
       onPress={onPress}
+      hitSlop={4}
       accessibilityRole="button"
       accessibilityState={{ selected }}
       className={`h-10 flex-row items-center gap-1.5 rounded-full px-4 ${selected ? 'bg-accent' : 'bg-card'}`}>

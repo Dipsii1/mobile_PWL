@@ -52,6 +52,10 @@ export type BackendEvent = {
   ticketTypes?: BackendTicketType[];
 };
 
+export type BackendEventDetail = BackendEvent & {
+  poster?: string | null;
+};
+
 export type EventListResult = {
   data: BackendEvent[];
   total: number;
