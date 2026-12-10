@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDialog } from '@/components/tixo/dialog';
 import { Icon } from '@/components/tixo/icon';
 import { PressableScale } from '@/components/tixo/pressable-scale';
+import { TabFade } from '@/components/tixo/tab-fade';
 import { rise, T, TAB_INSET } from '@/constants/tixo';
 import { useAuth } from '@/context/auth-context';
 import { ApiError } from '@/lib/api';
@@ -123,7 +124,7 @@ export default function ProfileScreen() {
   };
 
   return (
-    <View className="flex-1 bg-page">
+    <TabFade>
       <StatusBar style="light" />
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -278,7 +279,7 @@ export default function ProfileScreen() {
 
         <Text className="mt-6 text-center text-[12px] text-muted">Tixo · Tiket konser favoritmu</Text>
       </ScrollView>
-    </View>
+    </TabFade>
   );
 }
 

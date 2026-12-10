@@ -2,6 +2,8 @@ import { CATEGORIES, CATEGORY_ICON } from '@/data/events';
 import { formatRupiah } from '@/services/event.service';
 import type { BackendCategory, BackendEvent, BackendTicketType } from '@/types/event.types';
 
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+
 const eventDate = new Intl.DateTimeFormat('id-ID', {
   day: 'numeric',
   month: 'short',
@@ -14,6 +16,19 @@ const eventTime = new Intl.DateTimeFormat('id-ID', {
   hourCycle: 'h23',
   timeZone: 'Asia/Jakarta',
 });
+
+// Hitung tanggal kalender WIB tanpa bergantung pada zona waktu perangkat.
+export function getWeekendBounds(now: number) {
+  const calendar = new Date(now + WIB_OFFSET_MS);
+  const weekday = calendar.getUTCDay();
+  const daysToSaturday = weekday === 0 ? -1 : 6 - weekday;
+  calendar.setUTCDate(calendar.getUTCDate() + daysToSaturday);
+  calendar.setUTCHours(0, 0, 0, 0);
+  const start = calendar.getTime() - WIB_OFFSET_MS;
+
+  calendar.setUTCDate(calendar.getUTCDate() + 2);
+  return { start, end: calendar.getTime() - WIB_OFFSET_MS };
+}
 
 export function formatEventDate(value: string) {
   const date = new Date(value);

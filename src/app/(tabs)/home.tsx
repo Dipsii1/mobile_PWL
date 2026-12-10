@@ -1,19 +1,21 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CityPicker } from '@/components/tixo/city-picker';
 import { EventFeedState } from '@/components/tixo/event-feed-state';
+import { EventRow } from '@/components/tixo/event-row';
 import { EventBannerCarousel, EventPosterCarousel } from '@/components/tixo/home-event-carousels';
 import { Icon } from '@/components/tixo/icon';
 import { PressableScale } from '@/components/tixo/pressable-scale';
+import { TabFade } from '@/components/tixo/tab-fade';
 import { rise, T, TAB_INSET } from '@/constants/tixo';
 import { useAuth } from '@/context/auth-context';
 import { useEventList } from '@/hooks/use-events';
-import { getEventCategory } from '@/lib/event';
+import { getEventCategory, getWeekendBounds } from '@/lib/event';
 import type { BackendEvent } from '@/types/event.types';
 
 // shortcut: kota & filter dihitung dari 50 event pertama, ganti ke query `location` backend bila event makin banyak.
@@ -26,11 +28,19 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const width = Math.floor(Math.min(760, screenWidth - insets.left - insets.right));
-  const [now] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const [city, setCity] = useState('');
   const [category, setCategory] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const { data, error, isLoading, reload } = useEventList(1, HOME_LIMIT);
+
+  useFocusEffect(
+    useCallback(() => {
+      setNow(Date.now());
+      const timer = setInterval(() => setNow(Date.now()), 60_000);
+      return () => clearInterval(timer);
+    }, []),
+  );
 
   // Home hanya menampilkan acara yang belum selesai.
   const upcoming = (data?.data ?? NO_EVENTS).filter((event) => new Date(event.end_at).getTime() >= now);
@@ -44,10 +54,15 @@ export default function HomeScreen() {
   const categories = [...new Map(eventCategories.map((entry) => [entry.slug, entry])).values()];
   const activeCategory = categories.some(({ slug }) => slug === category) ? category : '';
   const shown = activeCategory ? inCity.filter((_, index) => eventCategories[index].slug === activeCategory) : inCity;
+  const weekend = getWeekendBounds(now);
+  const weekendEvents = shown
+    .map((event) => ({ event, startsAt: Date.parse(event.start_at) }))
+    .filter(({ startsAt }) => startsAt >= weekend.start && startsAt < weekend.end)
+    .sort((a, b) => a.startsAt - b.startsAt);
   const firstName = user?.full_name?.split(' ')[0];
 
   return (
-    <View className="flex-1 bg-page">
+    <TabFade>
       <StatusBar style="light" />
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -183,6 +198,23 @@ export default function HomeScreen() {
               )}
             </View>
           </Animated.View>
+
+          {((data && !error) || weekendEvents.length > 0) && (
+            <Animated.View entering={rise(280)} className="mt-8 gap-3 px-5">
+              <Text accessibilityRole="header" className="text-xl font-extrabold text-fg">
+                Akhir Pekan Ini
+              </Text>
+              {weekendEvents.length > 0 ? (
+                <View className="gap-2">
+                  {weekendEvents.map(({ event }) => (
+                    <EventRow key={event.id} event={event} showSchedule />
+                  ))}
+                </View>
+              ) : (
+                <EventFeedState message="Belum ada acara akhir pekan ini." />
+              )}
+            </Animated.View>
+          )}
         </View>
       </ScrollView>
 
@@ -193,6 +225,6 @@ export default function HomeScreen() {
         onSelect={setCity}
         onClose={() => setPickerOpen(false)}
       />
-    </View>
+    </TabFade>
   );
 }

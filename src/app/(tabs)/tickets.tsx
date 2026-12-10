@@ -6,13 +6,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/tixo/icon';
 import { PressableScale } from '@/components/tixo/pressable-scale';
+import { TabFade } from '@/components/tixo/tab-fade';
 import { rise, T, TAB_INSET } from '@/constants/tixo';
 
 export default function TicketsScreen() {
   const insets = useSafeAreaInsets();
 
   return (
-    <View className="flex-1 bg-page">
+    <TabFade>
       <StatusBar style="light" />
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -45,6 +46,6 @@ export default function TicketsScreen() {
           </PressableScale>
         </Animated.View>
       </ScrollView>
-    </View>
+    </TabFade>
   );
 }
