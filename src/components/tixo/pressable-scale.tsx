@@ -1,4 +1,3 @@
-import { cssInterop } from 'nativewind';
 import type { ComponentProps } from 'react';
 import { Pressable, type PressableProps } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -6,7 +5,6 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { SPRING } from '@/constants/tixo';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-cssInterop(AnimatedPressable, { className: 'style' });
 
 type Props = Omit<PressableProps, 'style'> & {
   style?: ComponentProps<typeof AnimatedPressable>['style'];

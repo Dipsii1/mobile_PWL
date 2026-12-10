@@ -1,5 +1,5 @@
-import { request } from '@/lib/api';
-import type { BackendEvent, BackendEventDetail, EventListResult, EventQuery } from '@/types/event.types';
+import { ApiError, request } from '@/lib/api';
+import type { BackendEvent, BackendEventDetail, EventListResult, EventQuery, SeatMap } from '@/types/event.types';
 import { CATEGORY_ICON, type Category, type TixoEvent } from '@/data/events';
 
 const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
@@ -76,4 +76,11 @@ export const EventService = {
 
   getById: (id: string | number, signal?: AbortSignal) =>
     request<BackendEventDetail>(`/events/${encodeURIComponent(id)}`, { signal }),
+
+  // 404 = event belum punya denah.
+  getSeatMap: (id: string | number, signal?: AbortSignal) =>
+    request<SeatMap>(`/events/${encodeURIComponent(id)}/seat-map`, { signal }).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }),
 };

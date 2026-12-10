@@ -8,14 +8,17 @@ import { EventArt } from '@/components/tixo/event-art';
 import { EventFeedState } from '@/components/tixo/event-feed-state';
 import { Icon } from '@/components/tixo/icon';
 import { PressableScale } from '@/components/tixo/pressable-scale';
+import { SeatMapView } from '@/components/tixo/seat-map-view';
 import { rise, T } from '@/constants/tixo';
-import { useEventDetail } from '@/hooks/use-events';
+import { useEventDetail, useSeatMap } from '@/hooks/use-events';
 import { formatEventDate, formatEventTime, formatTicketPrice, getEventCategory } from '@/lib/event';
 
 export default function EventDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { data: event, error, isLoading, reload } = useEventDetail(id);
+  const { data: seatMap } = useSeatMap(id);
+  const hasSeatMap = !!seatMap && (seatMap.sections.length + seatMap.seats.length + (seatMap.shapes?.length ?? 0)) > 0;
 
   return (
     <View className="flex-1 bg-page">
@@ -87,6 +90,13 @@ export default function EventDetailScreen() {
                   {!event.ticketTypes?.length && <Text className="text-sm text-muted">Info tiket segera hadir.</Text>}
                 </View>
               </Animated.View>
+
+              {hasSeatMap && (
+                <Animated.View entering={rise(140)} className="mt-6 gap-3">
+                  <Text accessibilityRole="header" className="text-lg font-extrabold text-fg">Denah venue</Text>
+                  <SeatMapView map={seatMap} />
+                </Animated.View>
+              )}
             </>
           )}
         </View>

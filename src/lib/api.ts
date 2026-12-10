@@ -72,6 +72,8 @@ export async function request<T>(path: string, { method = 'GET', body, token, si
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch (err) {
+    // Dibatalkan pemanggil (mis. layar ditutup): bukan gangguan koneksi.
+    if (signal?.aborted) throw err;
     if (__DEV__) {
       console.warn('[Tixo API] Gagal terhubung ke:', `${API_URL}${path}`, err);
     }

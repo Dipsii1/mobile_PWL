@@ -55,3 +55,7 @@ export function useEventList(page: number, limit: number, search = '', category 
 export function useEventDetail(id: string) {
   return useEventRequest(useCallback((signal: AbortSignal) => EventService.getById(id, signal), [id]));
 }
+
+export function useSeatMap(id: string) {
+  return useEventRequest(useCallback((signal: AbortSignal) => EventService.getSeatMap(id, signal), [id]));
+}

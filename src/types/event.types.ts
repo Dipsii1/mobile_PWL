@@ -72,3 +72,47 @@ export type EventQuery = {
   location?: string;
   date?: string;
 };
+
+export type SeatStatus = 'available' | 'held' | 'sold' | 'blocked';
+
+export type SeatMapSection = {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  shape?: 'rect' | 'circle' | 'curve' | 'curve-flip' | null;
+  rotation?: number | null;
+};
+
+export type SeatMapSeat = {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  status: SeatStatus;
+};
+
+export type SeatMapShape = {
+  id: string;
+  type: string;
+  label?: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation?: number | null;
+  color?: string | null;
+};
+
+export type SeatMap = {
+  id: string;
+  width: number;
+  height: number;
+  sections: SeatMapSection[];
+  seats: SeatMapSeat[];
+  shapes?: SeatMapShape[] | null;
+};

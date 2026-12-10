@@ -6,12 +6,15 @@ import { useFonts } from '@expo-google-fonts/material-symbols/useFonts';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
+import { LogBox } from 'react-native';
 
 import { DialogProvider } from '@/components/tixo/dialog';
 import { T } from '@/constants/tixo';
 import { AuthProvider, useAuth } from '@/context/auth-context';
 
 SplashScreen.preventAutoHideAsync();
+// shortcut: warning dari react-native-css-interop (NativeWind), hapus saat NativeWind berhenti memakai ImageBackground.
+LogBox.ignoreLogs(['ImageBackground is deprecated']);
 
 const TixoTheme = {
   ...DarkTheme,

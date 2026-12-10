@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useCanGoBack, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import {
@@ -71,7 +71,7 @@ export default function AuthScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const { signIn, signUp } = useAuth();
-  const [canGoBack] = useState(() => router.canGoBack());
+  const canGoBack = useCanGoBack();
   const insets = useSafeAreaInsets();
 
   const segWidth = useSharedValue(0);
