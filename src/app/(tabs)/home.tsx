@@ -20,7 +20,7 @@ import type { BackendEvent } from '@/types/event.types';
 
 // shortcut: kota & filter dihitung dari 50 event pertama, ganti ke query `location` backend bila event makin banyak.
 const HOME_LIMIT = 50;
-const BANNER_LIMIT = 5;
+const BANNER_LIMIT = 15;
 const NO_EVENTS: BackendEvent[] = [];
 
 export default function HomeScreen() {
