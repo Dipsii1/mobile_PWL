@@ -66,6 +66,8 @@ export async function request<T>(path: string, { method = 'GET', body, token, si
       credentials: 'include',
       headers: {
         Accept: 'application/json',
+        // Minta refresh token di body: cookie di native tidak bisa diandalkan.
+        ...(Platform.OS !== 'web' && { 'X-Client': 'mobile' }),
         ...(body !== undefined && { 'Content-Type': 'application/json' }),
         ...(token && { Authorization: `Bearer ${token}` }),
       },
@@ -79,6 +81,9 @@ export async function request<T>(path: string, { method = 'GET', body, token, si
     }
     throw new ApiError('Tidak dapat terhubung ke server. Periksa koneksi kamu.', 0, 'NETWORK_ERROR');
   }
+
+  // 204 No Content: sukses tanpa body.
+  if (res.status === 204) return undefined as T;
 
   const json = (await res.json().catch(() => null)) as ApiResponse<T> | null;
 

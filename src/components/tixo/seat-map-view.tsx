@@ -1,8 +1,9 @@
-import { Text, View } from 'react-native';
+import { useState } from 'react';
+import { ScrollView, Text, View } from 'react-native';
 import Svg, { Ellipse, G, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { T } from '@/constants/tixo';
-import type { SeatMap, SeatStatus } from '@/types/event.types';
+import type { SeatMap, SeatMapSeat, SeatStatus } from '@/types/event.types';
 
 // Geometri disamakan dengan SeatMapViewer di web (Frontend_tiketkonser/src/lib/seatMap.ts).
 const curveThickness = (w: number, h: number) => Math.min(w, h) * 0.45;
@@ -35,6 +36,9 @@ const STATUS: Record<SeatStatus, { label: string; fill: string }> = {
 
 const LEGEND: SeatStatus[] = ['available', 'held', 'sold'];
 const PAD = 40;
+const SELECTED_FILL = T.fg;
+// Ukuran kursi minimum di layar saat bisa dipilih, agar tetap bisa diketuk.
+const MIN_SEAT_PX = 26;
 
 type Box = { x: number; y: number; width: number; height: number; rotation?: number | null };
 
@@ -57,19 +61,29 @@ function contentBox(map: SeatMap) {
   return { x: x0 - PAD, y: y0 - PAD, width: x1 - x0 + PAD * 2, height: y1 - y0 + PAD * 2 };
 }
 
-export function SeatMapView({ map }: { map: SeatMap }) {
+type Props = {
+  map: SeatMap;
+  /** Diisi untuk mode pilih kursi. */
+  selected?: string[];
+  onToggleSeat?: (seat: SeatMapSeat) => void;
+};
+
+export function SeatMapView({ map, selected = [], onToggleSeat }: Props) {
+  const [frameWidth, setFrameWidth] = useState(0);
   const available = map.seats.filter((seat) => seat.status === 'available').length;
   const box = contentBox(map);
+  const ratio = Math.max(box.width / box.height, 0.6);
 
-  return (
-    <View className="gap-3">
-      <View
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={`Denah venue: ${map.seats.length} kursi, ${available} tersedia.`}
-        className="overflow-hidden rounded-2xl border border-line bg-card"
-        style={{ aspectRatio: Math.max(box.width / box.height, 0.6) }}>
-        <Svg width="100%" height="100%" viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}>
+  // Mode pilih: denah diperbesar sampai kursi terkecil >= MIN_SEAT_PX, digeser ke samping.
+  const minSeat = Math.min(...map.seats.map((seat) => Math.min(seat.width, seat.height)), Infinity);
+  const zoomWidth = onToggleSeat && Number.isFinite(minSeat) ? Math.min(box.width * (MIN_SEAT_PX / minSeat), 2400) : 0;
+  const svgWidth = Math.max(frameWidth, zoomWidth);
+
+  const svg = (
+    <Svg
+      width={onToggleSeat ? svgWidth : '100%'}
+      height={onToggleSeat ? svgWidth / ratio : '100%'}
+      viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}>
           {(map.shapes ?? []).map((shape) => {
             const cx = shape.x + shape.width / 2;
             const cy = shape.y + shape.height / 2;
@@ -170,10 +184,29 @@ export function SeatMapView({ map }: { map: SeatMap }) {
               width={seat.width}
               height={seat.height}
               rx={6}
-              fill={STATUS[seat.status]?.fill ?? STATUS.blocked.fill}
+              fill={selected.includes(seat.id) ? SELECTED_FILL : (STATUS[seat.status]?.fill ?? STATUS.blocked.fill)}
+              onPress={onToggleSeat && (seat.status === 'available' || selected.includes(seat.id)) ? () => onToggleSeat(seat) : undefined}
             />
           ))}
-        </Svg>
+    </Svg>
+  );
+
+  return (
+    <View className="gap-3">
+      <View
+        accessible={!onToggleSeat}
+        accessibilityRole="image"
+        accessibilityLabel={`Denah venue: ${map.seats.length} kursi, ${available} tersedia.`}
+        onLayout={(e) => setFrameWidth(e.nativeEvent.layout.width)}
+        className="overflow-hidden rounded-2xl border border-line bg-card"
+        style={onToggleSeat ? undefined : { aspectRatio: ratio }}>
+        {onToggleSeat ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={svgWidth > frameWidth}>
+            {frameWidth > 0 && svg}
+          </ScrollView>
+        ) : (
+          svg
+        )}
       </View>
 
       {map.seats.length > 0 && (
@@ -184,6 +217,12 @@ export function SeatMapView({ map }: { map: SeatMap }) {
               <Text className="text-xs text-muted">{STATUS[status].label}</Text>
             </View>
           ))}
+          {onToggleSeat && (
+            <View className="flex-row items-center gap-1.5">
+              <View className="h-3 w-3 rounded-[3px]" style={{ backgroundColor: SELECTED_FILL }} />
+              <Text className="text-xs text-muted">Dipilih</Text>
+            </View>
+          )}
           <Text className="text-xs font-semibold text-fg">{available} kursi tersedia</Text>
         </View>
       )}

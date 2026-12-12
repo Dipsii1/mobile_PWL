@@ -18,7 +18,8 @@ export const AuthService = {
   login: (input: LoginInput) =>
     request<LoginResult>('/auth/login', { method: 'POST', body: input }),
 
-  refreshToken: () => request<RefreshResult>('/auth/refresh-token', { method: 'POST', body: {} }),
+  refreshToken: (refreshToken?: string | null) =>
+    request<RefreshResult>('/auth/refresh-token', { method: 'POST', body: refreshToken ? { refreshToken } : {} }),
 
   profile: (token: string) => request<ProfileResult>('/auth/me', { token }),
 

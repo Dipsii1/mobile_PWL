@@ -69,7 +69,7 @@ function diff(initial: Form, form: Form): UpdateProfileInput {
 export default function EditProfileScreen() {
   const insets = useSafeAreaInsets();
   const { focus } = useLocalSearchParams<{ focus?: ProfileField }>();
-  const { token, updateProfile } = useAuth();
+  const { token, updateProfile, withAuth } = useAuth();
   const { style: shakeStyle, shake } = useShake();
 
   const [initial, setInitial] = useState<Form | null>(null);
@@ -84,7 +84,7 @@ export default function EditProfileScreen() {
   const fetchProfile = useCallback(
     (isActive: () => boolean = () => true) => {
       if (!token) return;
-      AuthService.profile(token)
+      withAuth(AuthService.profile)
         .then((profile) => {
           if (!isActive()) return;
           const next = toForm(profile);
@@ -96,7 +96,7 @@ export default function EditProfileScreen() {
           if (isActive()) setLoadError(e instanceof ApiError ? e.message : 'Gagal memuat profil.');
         });
     },
-    [token],
+    [token, withAuth],
   );
 
   useEffect(() => {

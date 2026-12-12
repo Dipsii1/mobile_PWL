@@ -11,21 +11,30 @@ import { Icon } from '@/components/tixo/icon';
 import { PressableScale } from '@/components/tixo/pressable-scale';
 import { SeatMapView } from '@/components/tixo/seat-map-view';
 import { rise, T } from '@/constants/tixo';
+import { useAuth } from '@/context/auth-context';
 import { TERMS, TERMS_UPDATED } from '@/data/terms';
 import { useEventDetail, useSeatMap } from '@/hooks/use-events';
 import { formatEventDate, formatEventTime, formatTicketPrice, getEventCategory } from '@/lib/event';
+import { maxQty } from '@/lib/order';
+import { formatRupiah } from '@/services/event.service';
 
 export default function EventDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { data: event, error, isLoading, reload } = useEventDetail(id);
   const { data: seatMap } = useSeatMap(id);
+  const { user } = useAuth();
   const hasSeatMap = !!seatMap && (seatMap.sections.length + seatMap.seats.length + (seatMap.shapes?.length ?? 0)) > 0;
+
+  const tickets = event?.ticketTypes ?? [];
+  const showBuyBar = tickets.length > 0;
+  const available = tickets.filter((ticket) => maxQty(ticket) > 0);
+  const lowestPrice = available.length ? Math.min(...available.map((ticket) => Number(ticket.price))) : null;
 
   return (
     <View className="flex-1 bg-page">
       <StatusBar style="light" />
-      <ScrollView contentContainerStyle={{ paddingTop: event ? 0 : insets.top + 72, paddingBottom: insets.bottom + 32 }}>
+      <ScrollView contentContainerStyle={{ paddingTop: event ? 0 : insets.top + 72, paddingBottom: insets.bottom + (showBuyBar ? 120 : 32) }}>
         {event && (
           <Animated.View entering={rise()} className="w-full border-b border-line" style={{ aspectRatio: 16 / 9 }}>
             <EventArt uri={event.banner || event.poster || event.thumbnail} />
@@ -72,10 +81,13 @@ export default function EventDetailScreen() {
                   )}
                   <ExpandSection title="Jenis tiket">
                     {event.ticketTypes?.map((ticket) => (
-                      <View key={ticket.id} className="gap-1 rounded-2xl border border-line bg-page p-4">
-                        <Text className="font-bold text-fg">{ticket.name}</Text>
-                        {!!ticket.description && <Text className="text-sm text-muted">{ticket.description}</Text>}
-                        <Text className="text-sm font-bold text-glow">{formatTicketPrice(ticket)}</Text>
+                      <View key={ticket.id} className="flex-row items-center gap-3 rounded-2xl border border-line bg-page p-4">
+                        <View className="flex-1 gap-1">
+                          <Text className="font-bold text-fg">{ticket.name}</Text>
+                          {!!ticket.description && <Text className="text-sm text-muted">{ticket.description}</Text>}
+                          <Text className="text-sm font-bold text-glow">{formatTicketPrice(ticket)}</Text>
+                        </View>
+                        {maxQty(ticket) === 0 && <Text className="text-sm font-bold text-muted">Habis</Text>}
                       </View>
                     ))}
                     {!event.ticketTypes?.length && <Text className="text-sm text-muted">Info tiket segera hadir.</Text>}
@@ -106,6 +118,33 @@ export default function EventDetailScreen() {
           )}
         </View>
       </ScrollView>
+      {showBuyBar && (
+        <View
+          className="absolute bottom-0 left-0 right-0 border-t border-line bg-page"
+          style={{ paddingBottom: insets.bottom + 12, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }}>
+          <View className="w-full max-w-[640px] flex-row items-center gap-4 self-center pt-3">
+            <View className="flex-1">
+              <Text className="text-lg font-extrabold text-fg">
+                {lowestPrice === null ? 'Habis terjual' : lowestPrice === 0 ? 'Gratis' : formatRupiah(lowestPrice)}
+              </Text>
+            </View>
+            {user?.role !== 'buyer' ? (
+              <Text className="max-w-[160px] text-right text-sm text-muted">Pembelian hanya untuk akun pembeli</Text>
+            ) : (
+            <PressableScale
+              onPress={() => router.push({ pathname: '/checkout/[id]', params: { id } })}
+              disabled={lowestPrice === null}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: lowestPrice === null }}
+              style={{ opacity: lowestPrice === null ? 0.5 : 1 }}
+              className="h-12 min-w-[132px] flex-row items-center justify-center gap-2 rounded-full bg-accent px-5">
+              <Icon name="confirmation_number" size={20} color={T.onAccent} />
+              <Text className="font-extrabold text-on-accent">Beli tiket</Text>
+            </PressableScale>
+            )}
+          </View>
+        </View>
+      )}
       <PressableScale
         onPress={() => router.canGoBack() ? router.back() : router.replace('/home')}
         accessibilityRole="button"

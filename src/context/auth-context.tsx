@@ -1,6 +1,7 @@
-import { createContext, use, useEffect, useState, type ReactNode } from 'react';
+import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { ApiError } from '@/lib/api';
+import { disconnectSocket } from '@/lib/socket';
 import { deleteItem, getItem, setItem } from '@/lib/token-storage';
 import { AuthService } from '@/services/auth.service';
 import type {
@@ -14,6 +15,18 @@ import type {
 
 const TOKEN_KEY = 'tixo.accessToken';
 const USER_KEY = 'tixo.user';
+const REFRESH_KEY = 'tixo.refreshToken';
+
+// Simpan pasangan token baru segera, karena refresh token lama langsung direvoke backend.
+async function refreshTokens(): Promise<string> {
+  const { accessToken, refreshToken } = await AuthService.refreshToken(await getItem(REFRESH_KEY));
+  await Promise.all([setItem(TOKEN_KEY, accessToken), refreshToken && setItem(REFRESH_KEY, refreshToken)]);
+  return accessToken;
+}
+
+async function deleteSession() {
+  await Promise.all([deleteItem(TOKEN_KEY), deleteItem(USER_KEY), deleteItem(REFRESH_KEY)]);
+}
 
 type AuthContextValue = {
   user: AuthUser | null;
@@ -23,6 +36,7 @@ type AuthContextValue = {
   signUp: (input: RegisterInput) => Promise<RegisterResult>;
   signOut: () => Promise<void>;
   updateProfile: (input: UpdateProfileInput) => Promise<ProfileResult>;
+  withAuth: <T>(call: (accessToken: string) => Promise<T>) => Promise<T>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -31,15 +45,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const refreshing = useRef<Promise<string> | null>(null);
 
-  async function saveSession(nextToken: string, nextUser: AuthUser) {
-    await Promise.all([setItem(TOKEN_KEY, nextToken), setItem(USER_KEY, JSON.stringify(nextUser))]);
+  async function saveSession(nextToken: string, nextUser: AuthUser, refreshToken?: string) {
+    await Promise.all([
+      setItem(TOKEN_KEY, nextToken),
+      setItem(USER_KEY, JSON.stringify(nextUser)),
+      refreshToken && setItem(REFRESH_KEY, refreshToken),
+    ]);
     setToken(nextToken);
     setUser(nextUser);
   }
 
   async function clearSession() {
-    await Promise.all([deleteItem(TOKEN_KEY), deleteItem(USER_KEY)]);
+    await deleteSession();
     setToken(null);
     setUser(null);
   }
@@ -48,10 +67,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      let restore: (() => void) | undefined;
       try {
         const [storedToken, storedUser] = await Promise.all([getItem(TOKEN_KEY), getItem(USER_KEY)]);
         if (!storedToken || !storedUser) return;
         const cachedUser = JSON.parse(storedUser) as AuthUser;
+        restore = () => {
+          setToken(storedToken);
+          setUser(cachedUser);
+        };
 
         let activeToken = storedToken;
         try {
@@ -65,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
             return;
           }
-          activeToken = (await AuthService.refreshToken()).accessToken;
+          activeToken = await refreshTokens();
         }
 
         const profile = await AuthService.profile(activeToken);
@@ -76,8 +100,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           full_name: profile.full_name ?? cachedUser.full_name,
           role: profile.role,
         });
-      } catch {
-        if (!cancelled) await clearSession();
+      } catch (error) {
+        if (cancelled) return;
+        // Hanya 401 (refresh token ditolak) yang mengakhiri sesi; server/koneksi bermasalah tetap pakai sesi tersimpan.
+        if (error instanceof ApiError && error.status === 401) await clearSession();
+        else if (restore) restore();
+        else await clearSession();
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -87,9 +115,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Jalankan request ber-token; jika 401, refresh token sekali lalu ulangi.
+  const withAuth = useCallback(
+    async <T,>(call: (accessToken: string) => Promise<T>): Promise<T> => {
+      if (!token) throw new ApiError('Sesi berakhir. Silakan masuk lagi.', 401, 'UNAUTHORIZED');
+      try {
+        return await call(token);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401) throw error;
+      }
+
+      // Beberapa request 401 bersamaan cukup memakai satu refresh.
+      refreshing.current ??= refreshTokens()
+        .then((accessToken) => {
+          setToken(accessToken);
+          return accessToken;
+        })
+        .finally(() => {
+          refreshing.current = null;
+        });
+
+      let fresh: string;
+      try {
+        fresh = await refreshing.current;
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          await deleteSession();
+          setToken(null);
+          setUser(null);
+        }
+        throw error;
+      }
+      return call(fresh);
+    },
+    [token],
+  );
+
   async function signIn(input: LoginInput) {
     const result = await AuthService.login(input);
-    await saveSession(result.accessToken, result.user);
+    await saveSession(result.accessToken, result.user, result.refreshToken);
   }
 
   function signUp(input: RegisterInput) {
@@ -97,10 +161,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function updateProfile(input: UpdateProfileInput) {
-    if (!token) throw new ApiError('Sesi berakhir. Silakan masuk lagi.', 401, 'UNAUTHORIZED');
-    const profile = await AuthService.updateProfile(token, input);
+    const profile = await withAuth((accessToken) => AuthService.updateProfile(accessToken, input));
     if (user) {
-      await saveSession(token, { ...user, full_name: profile.full_name ?? user.full_name, email: profile.email });
+      // Simpan user saja: token bisa sudah diganti withAuth.
+      const nextUser = { ...user, full_name: profile.full_name ?? user.full_name, email: profile.email };
+      await setItem(USER_KEY, JSON.stringify(nextUser));
+      setUser(nextUser);
     }
     return profile;
   }
@@ -111,11 +177,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Tetap hapus sesi lokal walau request gagal.
     }
+    disconnectSocket();
     await clearSession();
   }
 
   return (
-    <AuthContext value={{ user, token, isLoading, signIn, signUp, signOut, updateProfile }}>{children}</AuthContext>
+    <AuthContext value={{ user, token, isLoading, signIn, signUp, signOut, updateProfile, withAuth }}>{children}</AuthContext>
   );
 }
 

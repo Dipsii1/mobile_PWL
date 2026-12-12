@@ -88,6 +88,7 @@ export type SeatMapSection = {
 
 export type SeatMapSeat = {
   id: string;
+  ticket_type_id?: string | null;
   label: string;
   x: number;
   y: number;

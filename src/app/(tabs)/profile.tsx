@@ -31,7 +31,7 @@ function openEditor(focus?: ProfileField) {
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user, token, signOut } = useAuth();
+  const { user, token, signOut, withAuth } = useAuth();
   const dialog = useDialog();
   const [profile, setProfile] = useState<ProfileResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,12 +40,12 @@ export default function ProfileScreen() {
   const fetchProfile = useCallback(async () => {
     if (!token) return;
     try {
-      setProfile(await AuthService.profile(token));
+      setProfile(await withAuth(AuthService.profile));
       setError(null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Gagal memuat profil. Coba lagi.');
     }
-  }, [token]);
+  }, [token, withAuth]);
 
   // Muat ulang tiap tab dibuka.
   useFocusEffect(

@@ -27,13 +27,16 @@ export type AuthUser = {
   role: string;
 };
 
+// refreshToken hanya dikirim backend bila header `X-Client: mobile`.
 export type LoginResult = {
   accessToken: string;
+  refreshToken?: string;
   user: AuthUser;
 };
 
 export type RefreshResult = {
   accessToken: string;
+  refreshToken?: string;
 };
 
 export type ProfileResult = {
