@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, RefreshControl, ScrollView, Text, View } from 'react-native';
@@ -10,11 +11,13 @@ import { EventRow } from '@/components/tixo/event-row';
 import { Field } from '@/components/tixo/field';
 import { Icon } from '@/components/tixo/icon';
 import { PressableScale } from '@/components/tixo/pressable-scale';
-import { rise, T, TAB_INSET } from '@/constants/tixo';
-import { CATEGORIES, CATEGORY_ICON } from '@/data/events';
+import { rise, stagger, T } from '@/constants/tixo';
 import { useEventList } from '@/hooks/use-events';
+import { getEventCategory } from '@/lib/event';
 
 const PAGE_SIZE = 12;
+// shortcut: kategori diambil dari 50 event pertama (backend belum punya endpoint kategori publik), ganti bila endpoint ada.
+const CATEGORY_SAMPLE = 50;
 
 export default function ExploreScreen() {
   const insets = useSafeAreaInsets();
@@ -23,6 +26,11 @@ export default function ExploreScreen() {
   const [category, setCategory] = useState('');
   const [page, setPage] = useState(1);
   const { data, isLoading, error, reload } = useEventList(page, PAGE_SIZE, search, category);
+  const { data: sample } = useEventList(1, CATEGORY_SAMPLE);
+  const categories = [
+    { slug: '', name: 'Semua', icon: 'apps' },
+    ...new Map((sample?.data ?? []).map((event) => getEventCategory(event.category)).map((entry) => [entry.slug, entry])).values(),
+  ];
 
   useEffect(() => {
     const query = input.trim();
@@ -49,15 +57,24 @@ export default function ExploreScreen() {
           />
         }
         contentContainerStyle={{
-          paddingTop: insets.top + 12,
-          paddingBottom: insets.bottom + TAB_INSET + 24,
+          paddingTop: insets.top + 8,
+          paddingBottom: insets.bottom + 32,
           paddingLeft: insets.left + 20,
           paddingRight: insets.right + 20,
         }}>
         <View className="w-full max-w-[720px] self-center">
           <Animated.View entering={rise()}>
             <View className="gap-4">
-              <Text accessibilityRole="header" className="text-[28px] font-extrabold tracking-tight text-fg">Jelajah</Text>
+              <View className="flex-row items-center gap-3">
+                <PressableScale
+                  onPress={() => router.canGoBack() ? router.back() : router.replace('/home')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Kembali"
+                  className="h-12 w-12 items-center justify-center rounded-full border border-line bg-card">
+                  <Icon name="arrow_back" size={23} />
+                </PressableScale>
+                <Text accessibilityRole="header" className="text-[28px] font-extrabold tracking-tight text-fg">Jelajah</Text>
+              </View>
               <Field
                 label="Cari acara"
                 icon="search"
@@ -78,21 +95,18 @@ export default function ExploreScreen() {
                 ) : undefined}
               />
               <View className="flex-row flex-wrap gap-2">
-                {CATEGORIES.map((name) => {
-                  const slug = name === 'Semua' ? '' : name.toLowerCase();
-                  return (
-                    <Chip
-                      key={name}
-                      label={name}
-                      icon={CATEGORY_ICON[name]}
-                      selected={category === slug}
-                      onPress={() => {
-                        setCategory(slug);
-                        setPage(1);
-                      }}
-                    />
-                  );
-                })}
+                {categories.map(({ slug, name, icon }) => (
+                  <Chip
+                    key={slug || 'all'}
+                    label={name}
+                    icon={icon}
+                    selected={category === slug}
+                    onPress={() => {
+                      setCategory(slug);
+                      setPage(1);
+                    }}
+                  />
+                ))}
               </View>
             </View>
           </Animated.View>
@@ -103,7 +117,11 @@ export default function ExploreScreen() {
             {data && (
               <>
                 <Text accessibilityRole="header" className="text-base font-bold text-fg">{data.total} acara</Text>
-                {data.data.map((event) => <EventRow event={event} key={event.id} />)}
+                {data.data.map((event, i) => (
+                  <Animated.View key={event.id} entering={rise(stagger(i, 60))}>
+                    <EventRow event={event} />
+                  </Animated.View>
+                ))}
                 {data.data.length === 0 && <EventFeedState message="Belum ada acara yang cocok." />}
                 {data.totalPages > 1 && (
                   <View className="mt-3 flex-row items-center justify-between gap-2">

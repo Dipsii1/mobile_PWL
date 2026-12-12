@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 
 import { T } from '@/constants/tixo';
-import { formatEventDate, formatEventTime, getStartingPrice } from '@/lib/event';
+import { formatEventDate, formatEventTime } from '@/lib/event';
 import type { BackendEvent } from '@/types/event.types';
 
 import { EventArt } from './event-art';
@@ -30,9 +30,6 @@ export function EventRow({ event, showSchedule = false }: { event: BackendEvent;
         <Text numberOfLines={showSchedule ? 2 : 1} className="text-xs text-muted">
           {details}
         </Text>
-        {!showSchedule && (
-          <Text numberOfLines={1} className="text-xs font-bold text-glow">{getStartingPrice(event)}</Text>
-        )}
         {showSchedule && venue !== '' && (
           <Text numberOfLines={2} className="text-xs text-muted">{venue}</Text>
         )}

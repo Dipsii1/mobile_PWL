@@ -1,6 +1,6 @@
-import { CATEGORIES, CATEGORY_ICON } from '@/data/events';
+import { CATEGORY_ICON } from '@/data/events';
 import { formatRupiah } from '@/services/event.service';
-import type { BackendCategory, BackendEvent, BackendTicketType } from '@/types/event.types';
+import type { BackendCategory, BackendTicketType } from '@/types/event.types';
 
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 
@@ -43,19 +43,9 @@ export function formatEventTime(value: string) {
 export function getEventCategory(category?: BackendCategory) {
   const name = category?.name.trim() || 'Acara';
   const slug = (category?.slug?.trim() || name).toLowerCase();
-  const known = CATEGORIES.find((entry) => entry.toLowerCase() === name.toLowerCase());
-  return { name, slug, icon: known ? CATEGORY_ICON[known] : 'confirmation_number' };
+  return { name, slug, icon: CATEGORY_ICON[name.toLowerCase()] ?? 'confirmation_number' };
 }
 
 export function formatTicketPrice(ticket: BackendTicketType) {
   return ticket.price === 0 ? 'Gratis' : ticket.price_formatted || formatRupiah(ticket.price);
-}
-
-export function getStartingPrice(event: BackendEvent) {
-  const lowest = event.ticketTypes?.reduce<BackendTicketType | undefined>(
-    (price, ticket) => (!price || ticket.price < price.price ? ticket : price),
-    undefined,
-  );
-  if (!lowest) return 'Info tiket segera hadir';
-  return lowest.price === 0 ? 'Gratis' : `Mulai ${formatTicketPrice(lowest)}`;
 }
