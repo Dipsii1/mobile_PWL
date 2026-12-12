@@ -34,7 +34,7 @@ Kamu harus berusia minimal 17 tahun atau memiliki persetujuan orang tua untuk me
 Ketersediaan tiket ditampilkan secara real-time. Namun, kami tidak menjamin ketersediaan tersebut karena beberapa faktor eksternal yang mungkin menyebabkan ketidaksesuaian.
 
 4.2 Harga Tiket
-Semua harga tercantum dalam Rupiah Indonesia. Biaya layanan Rp2.500 per pesanan dan PPN 11% ditambahkan saat checkout.
+Semua harga tercantum dalam Rupiah Indonesia. Biaya layanan Rp2.500 per pesanan ditambahkan saat checkout.
 
 4.3 Pembayaran
 Pembayaran harus dilakukan dalam 60 menit setelah checkout. Jika tidak, pesanan akan otomatis dibatalkan.
