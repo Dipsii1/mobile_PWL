@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { getWeekendBounds } from '@/lib/event';
-import { calculateTotals, maxQty } from '@/lib/order';
+import { calculateTotals, maxQty, parseSelection } from '@/lib/order';
 import type { BackendTicketType } from '@/types/event.types';
 
 const ticket = (patch: Partial<BackendTicketType>): BackendTicketType => ({
@@ -28,5 +28,26 @@ describe('getWeekendBounds', () => {
     const { start, end } = getWeekendBounds(Date.UTC(2026, 11, 11, 16, 30));
     expect(new Date(start).toISOString()).toBe('2026-12-11T17:00:00.000Z');
     expect(new Date(end).toISOString()).toBe('2026-12-13T17:00:00.000Z');
+  });
+});
+
+describe('parseSelection', () => {
+  const seat = { id: '10', label: 'A1', ticketTypeId: '2' };
+
+  it('menerima tiket berdiri dan kursi yang lengkap', () => {
+    const raw = JSON.stringify({ quantities: { '5': 2 }, seatMapId: '3', seats: [seat] });
+    expect(parseSelection(raw)).toEqual({ quantities: { '5': 2 }, seatMapId: '3', seats: [seat] });
+  });
+
+  it('menolak isi kosong, rusak, atau tidak sesuai bentuk', () => {
+    expect(parseSelection(undefined)).toBeNull();
+    expect(parseSelection('bukan json')).toBeNull();
+    expect(parseSelection('null')).toBeNull();
+    expect(parseSelection(JSON.stringify({ quantities: {}, seats: [] }))).toBeNull();
+    expect(parseSelection(JSON.stringify({ quantities: { '5': 0 } }))).toBeNull();
+    expect(parseSelection(JSON.stringify({ quantities: { '5': 1.5 } }))).toBeNull();
+    // Kursi tanpa denah tidak bisa ditahan backend.
+    expect(parseSelection(JSON.stringify({ seats: [seat] }))).toBeNull();
+    expect(parseSelection(JSON.stringify({ seatMapId: '3', seats: [{ id: 10, label: 'A1', ticketTypeId: '2' }] }))).toBeNull();
   });
 });

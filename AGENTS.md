@@ -60,8 +60,10 @@ src/
     _layout.tsx        # root Stack + Stack.Protected (tamu vs login) + font ikon
     index.tsx          # redirect: token ? /home : /welcome
     welcome.tsx, auth.tsx, forgot-password.tsx   # khusus tamu (belum login)
-    edit-profile.tsx   # khusus login
-    (tabs)/            # home, explore, tickets, profile + _layout (pakai AppTabs)
+    edit-profile.tsx, explore.tsx, event/[id].tsx   # khusus login
+    checkout/[id].tsx  # pilih tiket/kursi -> payment/[id]
+    payment/[id].tsx   # ringkasan + metode bayar (Midtrans Core API: VA/QRIS/GoPay) + instruksi
+    (tabs)/            # home, tickets, profile + _layout (pakai AppTabs)
   components/
     app-tabs.tsx       # tab bar melengkung custom (expo-router/ui + SVG + Reanimated)
     tixo/              # komponen UI dasar: icon, pressable-scale, field, chip, event-row, date-boxes
@@ -71,7 +73,7 @@ src/
   lib/api.ts           # wrapper fetch `request<T>()` + ApiError
   lib/profile.ts       # helper profil: label gender/role, format tanggal, kelengkapan
   lib/token-storage.ts # SecureStore (native) / localStorage (web)
-  data/events.ts       # DATA CONTOH event (belum dari backend)
+  data/events.ts       # ikon per kategori event (CATEGORY_ICON)
   types/               # tipe API, disamakan dengan backend
 ```
 
@@ -108,8 +110,8 @@ src/
   - `POST /reset-password/request`, `POST /verify-email/request`
 - Tambah endpoint baru → tambahkan di `services/*.service.ts` + tipe di `types/`, jangan `fetch` langsung dari screen.
 - Ubah data profil lewat `useAuth().updateProfile()` agar nama di sesi ikut tersinkron.
-- Event, tiket, dan pembayaran **masih memakai data contoh** (`data/events.ts`, isi `tickets.tsx`).
-  Backend sudah punya `GET /api/v1/event` dan `GET /api/v1/event/:id` untuk menggantinya.
+- Event, denah kursi, keranjang, dan pembayaran sudah memakai API (`services/event.service.ts`, `services/order.service.ts`).
+  Isi tab Tiket (`tickets.tsx`) **masih placeholder**.
 
 ## Auth & navigasi
 

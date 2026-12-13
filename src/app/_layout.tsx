@@ -66,6 +66,7 @@ function RootNavigator() {
         <Stack.Screen name="explore" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="event/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="checkout/[id]" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="payment/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="edit-profile" options={{ animation: 'slide_from_right' }} />
       </Stack.Protected>
     </Stack>

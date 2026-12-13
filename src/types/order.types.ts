@@ -19,8 +19,18 @@ export type PaymentStatus = {
   payment_status: string | null;
 };
 
+// Midtrans Core API: aplikasi menampilkan sendiri nomor VA / QR / tombol GoPay.
+export type PaymentMethod = 'qris' | 'gopay' | 'bca_va' | 'bni_va' | 'bri_va' | 'permata_va';
+
 export type PaymentResult = {
+  payment_id: string;
+  order_id: string;
   order_number: string;
-  snap_token: string | null;
-  redirect_url: string | null;
+  gross_amount: number;
+  status: string;
+  payment_method: PaymentMethod | null;
+  va_number: string | null;
+  qr_url: string | null;
+  deeplink_url: string | null;
+  expired_at: string | null;
 };

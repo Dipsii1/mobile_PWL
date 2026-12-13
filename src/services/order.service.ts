@@ -1,5 +1,5 @@
 import { request } from '@/lib/api';
-import type { Cart, CartItem, Order, PaymentResult, PaymentStatus } from '@/types/order.types';
+import type { Cart, CartItem, Order, PaymentMethod, PaymentResult, PaymentStatus } from '@/types/order.types';
 
 export type BuyInput = {
   /** Jumlah per jenis tiket tanpa kursi. */
@@ -24,10 +24,11 @@ export const OrderService = {
 
   checkout: (token: string) => request<Order>('/cart/checkout', { method: 'POST', body: {}, token }),
 
-  pay: (token: string, orderId: string | number) =>
-    request<PaymentResult>(`/payments/${encodeURIComponent(orderId)}`, { method: 'POST', token }),
+  // Bila transaksi pending sudah ada, backend mengembalikan transaksi yang sama (metode tidak bisa diganti).
+  pay: (token: string, orderId: string | number, method: PaymentMethod) =>
+    request<PaymentResult>(`/payments/${encodeURIComponent(orderId)}`, { method: 'POST', body: { method }, token }),
 
-  // Minta backend menanyakan status ke Midtrans; dipanggil setelah browser Snap ditutup agar tidak menunggu notifikasi.
+  // Minta backend menanyakan status ke Midtrans, mis. setelah pembeli menekan "Saya sudah bayar".
   syncPayment: (token: string, orderId: string | number) =>
     request<PaymentStatus>(`/payments/${encodeURIComponent(orderId)}/sync`, { method: 'POST', token }),
 
