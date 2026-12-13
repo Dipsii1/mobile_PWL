@@ -176,18 +176,28 @@ export function SeatMapView({ map, selected = [], onToggleSeat }: Props) {
             );
           })}
 
-          {map.seats.map((seat) => (
-            <Rect
-              key={seat.id}
-              x={seat.x}
-              y={seat.y}
-              width={seat.width}
-              height={seat.height}
-              rx={6}
-              fill={selected.includes(seat.id) ? SELECTED_FILL : (STATUS[seat.status]?.fill ?? STATUS.blocked.fill)}
-              onPress={onToggleSeat && (seat.status === 'available' || selected.includes(seat.id)) ? () => onToggleSeat(seat) : undefined}
-            />
-          ))}
+          {map.seats.map((seat) => {
+            const isSelected = selected.includes(seat.id);
+            const fill = isSelected ? SELECTED_FILL : (STATUS[seat.status]?.fill ?? STATUS.blocked.fill);
+            const onPress = onToggleSeat && (seat.status === 'available' || isSelected) ? () => onToggleSeat(seat) : undefined;
+            return (
+              <G key={seat.id} onPress={onPress}>
+                <Rect x={seat.x} y={seat.y} width={seat.width} height={seat.height} rx={6} fill={fill} />
+                {/* Nomor kursi dikecilkan mengikuti ukuran kursi; tidak menangkap ketukan agar Rect tetap bisa ditekan. */}
+                <SvgText
+                  x={seat.x + seat.width / 2}
+                  y={seat.y + seat.height / 2}
+                  textAnchor="middle"
+                  alignmentBaseline="central"
+                  fontSize={Math.min(seat.width, seat.height) * (seat.label.length > 3 ? 0.3 : 0.38)}
+                  fontWeight="bold"
+                  fill={fill === T.accent ? T.onAccent : readableText(fill)}
+                  pointerEvents="none">
+                  {seat.label}
+                </SvgText>
+              </G>
+            );
+          })}
     </Svg>
   );
 
