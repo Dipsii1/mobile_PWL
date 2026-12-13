@@ -2,13 +2,14 @@ import * as Clipboard from 'expo-clipboard';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Image, type ImageSourcePropType, Linking, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Image, Linking, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useDialog } from '@/components/tixo/dialog';
 import { EventFeedState } from '@/components/tixo/event-feed-state';
 import { Icon } from '@/components/tixo/icon';
+import { PaymentLogo } from '@/components/tixo/payment-logo';
 import { PressableScale } from '@/components/tixo/pressable-scale';
 import { rise, T } from '@/constants/tixo';
 import { useAuth } from '@/context/auth-context';
@@ -19,7 +20,7 @@ import { formatEventDate, formatEventTime } from '@/lib/event';
 import { calculateTotals, parseSelection, PAYMENT_METHODS } from '@/lib/order';
 import { formatRupiah } from '@/services/event.service';
 import { OrderService } from '@/services/order.service';
-import type { CartItem, PaymentMethod, PaymentResult } from '@/types/order.types';
+import type { PaymentMethod, PaymentResult } from '@/types/order.types';
 
 type OrderUpdatedEvent = { order_number: string; order_status: string };
 
@@ -32,22 +33,13 @@ function PriceRow({ label, value, strong }: { label: string; value: string; stro
   );
 }
 
-// Logo bank/e-wallet memakai warna asli (banyak yang bertulisan hitam), jadi perlu alas putih di tema gelap.
-function PaymentLogo({ source }: { source: ImageSourcePropType }) {
-  return (
-    <View className="h-10 w-16 items-center justify-center rounded-lg px-1.5" style={{ backgroundColor: '#FFFFFF' }}>
-      <Image source={source} accessibilityIgnoresInvertColors resizeMode="contain" style={{ width: '100%', height: 24 }} />
-    </View>
-  );
-}
-
 function formatCountdown(ms: number) {
   const seconds = Math.floor(ms / 1000);
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 export default function PaymentScreen() {
-  const params = useLocalSearchParams<{ id: string; selection?: string }>();
+  const params = useLocalSearchParams<{ id: string; selection?: string; orderId?: string; method?: string }>();
   const insets = useSafeAreaInsets();
   const { data: event, error, isLoading, reload } = useEventDetail(params.id);
   const { withAuth } = useAuth();
@@ -61,6 +53,31 @@ export default function PaymentScreen() {
   // Order yang sudah dibuat; dipakai ulang bila transaksi gagal dibuat agar coba lagi tidak membuat order kedua.
   const orderId = useRef<string | null>(null);
   const finished = useRef(false);
+  // Lanjut bayar dari Daftar transaksi. Transaksi diambil ulang dari server (POST idempoten), bukan dari parameter rute,
+  // agar deep link tidak bisa menampilkan nomor VA atau QR palsu.
+  const resumeMethod = PAYMENT_METHODS.find((item) => item.value === params.method)?.value;
+  const resumeOrderId = resumeMethod ? params.orderId : undefined;
+  const [resumeError, setResumeError] = useState<string | null>(null);
+  // Hold dari backend: kursi 5 menit, tiket tanpa kursi 15 menit (cartRules.lockMinutes).
+  const [holdUntil] = useState(() => Date.now() + (selection?.seats.length ? 5 : 15) * 60_000);
+  const withAuthRef = useRef(withAuth);
+
+  useEffect(() => {
+    withAuthRef.current = withAuth;
+  }, [withAuth]);
+
+  // Keluar sebelum order dibuat: lepas kursi & kuota yang ditahan saat Lanjut.
+  useEffect(() => {
+    const held = parseSelection(params.selection);
+    const order = orderId;
+    const auth = withAuthRef;
+    if (!held) return;
+    return () => {
+      if (order.current) return;
+      const ids = [...new Set([...Object.keys(held.quantities), ...held.seats.map((seat) => seat.ticketTypeId)])];
+      auth.current((token) => OrderService.releaseHold(token, ids)).catch(() => {});
+    };
+  }, [params.selection]);
 
   const lines = (event?.ticketTypes ?? [])
     .map((ticket) => {
@@ -74,17 +91,31 @@ export default function PaymentScreen() {
   const timeLeft = payment?.expired_at ? Math.max(0, Date.parse(payment.expired_at) - now) : null;
 
   useEffect(() => {
-    if (!payment) return;
+    if (!resumeOrderId || !resumeMethod) return;
+    let active = true;
+    withAuth((token) => OrderService.pay(token, resumeOrderId, resumeMethod))
+      .then((result) => {
+        if (active) setPayment(result);
+      })
+      .catch((err: unknown) => {
+        if (active) setResumeError(err instanceof Error ? err.message : 'Gagal memuat pembayaran.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [resumeOrderId, resumeMethod, withAuth]);
+
+  useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [payment]);
+  }, []);
 
   // Setelah transaksi dibuat, keluar dari layar ini perlu konfirmasi (termasuk tombol back Android).
   const confirmLeave = useCallback(() => {
     dialog.show({
       icon: 'receipt_long',
       title: 'Tinggalkan pembayaran?',
-      message: 'Pesanan tetap aktif sampai waktunya habis, tapi instruksi bayar ini tidak bisa dibuka lagi dari aplikasi.',
+      message: 'Pesanan tetap aktif sampai waktunya habis. Kamu bisa lanjut bayar dari Daftar transaksi di tab Tiket.',
       actions: [
         { label: 'Tetap di sini', style: 'cancel' },
         { label: 'Tinggalkan', style: 'destructive', onPress: () => router.dismissAll() },
@@ -145,62 +176,34 @@ export default function PaymentScreen() {
     dialog.show({ title, message: err instanceof Error ? err.message : 'Terjadi kesalahan. Coba lagi.', tone: 'danger' });
   }
 
-  async function submit(chosenMethod: PaymentMethod, items?: CartItem[]) {
-    if (!selection) return;
+  // Bayar: keranjang yang ditahan saat Lanjut diubah jadi order, lalu transaksi Midtrans dibuat.
+  async function pay() {
+    if (!method) return;
+    const checkingOut = !orderId.current;
     setBusy(true);
     try {
-      if (!orderId.current) {
-        // Isi keranjang hanya untuk percobaan pertama; bila withAuth mengulang setelah refresh token, keranjang diambil ulang.
-        let cached = items;
-        const order = await withAuth((token) => {
-          const known = cached;
-          cached = undefined;
-          return OrderService.prepareAndCheckout(
-            token,
-            { quantities: selection.quantities, seatMapId: selection.seatMapId, seatIds: selection.seats.map((seat) => seat.id) },
-            known,
-          );
-        });
-        orderId.current = order.id;
-      }
+      if (!orderId.current) orderId.current = (await withAuth(OrderService.checkout)).id;
       const created = orderId.current;
-      setPayment(await withAuth((token) => OrderService.pay(token, created, chosenMethod)));
+      setPayment(await withAuth((token) => OrderService.pay(token, created, method)));
     } catch (err) {
+      const conflict = err instanceof ApiError && err.status === 409;
       // Order kedaluwarsa/tidak bisa dibayar: lupakan agar percobaan berikutnya checkout ulang.
-      if (err instanceof ApiError && err.status === 409) orderId.current = null;
-      showError('Gagal membuat pembayaran', err);
+      if (conflict) orderId.current = null;
+      // Hold kedaluwarsa atau tiket sudah tidak tersedia: pembeli perlu memilih ulang.
+      if (conflict && checkingOut) {
+        dialog.show({
+          title: 'Tiket tidak lagi ditahan',
+          message: err.message,
+          tone: 'danger',
+          dismissable: false,
+          actions: [{ label: 'Pilih ulang', onPress: () => router.back() }],
+        });
+      } else {
+        showError('Gagal membuat pembayaran', err);
+      }
     } finally {
       setBusy(false);
     }
-  }
-
-  // Keranjang dipakai bersama dengan web; minta izin sebelum menghapus tiket acara lain.
-  async function pay() {
-    if (!method) return;
-    if (orderId.current) return submit(method);
-    setBusy(true);
-    let items: CartItem[];
-    try {
-      items = (await withAuth(OrderService.getCart)).items;
-    } catch (err) {
-      setBusy(false);
-      showError('Gagal membuat pembayaran', err);
-      return;
-    }
-    const ours = new Set(lines.map(({ ticket }) => String(ticket.id)));
-    const others = items.filter((item) => !ours.has(String(item.ticket_type_id)));
-    if (!others.length) return submit(method, items);
-    setBusy(false);
-    dialog.show({
-      title: 'Keranjang berisi acara lain',
-      message: `Ada ${others.length} jenis tiket acara lain di keranjang kamu. Checkout membayar seluruh isi keranjang, jadi tiket itu akan dihapus dulu.`,
-      icon: 'shopping_cart',
-      actions: [
-        { label: 'Batal', style: 'cancel' },
-        // Tidak di-await: dialog langsung tertutup, loading tampil di tombol Bayar.
-        { label: 'Hapus & lanjut', style: 'destructive', onPress: () => void submit(method, items) },
-      ],
-    });
   }
 
   // Notifikasi Midtrans bisa tidak sampai ke backend; tanya statusnya langsung.
@@ -261,7 +264,10 @@ export default function PaymentScreen() {
             </Text>
           </View>
 
-          {!selection && <EventFeedState message="Pilihan tiket tidak valid. Kembali dan pilih tiket lagi." />}
+          {!selection && !resumeOrderId && <EventFeedState message="Pilihan tiket tidak valid. Kembali dan pilih tiket lagi." />}
+          {!!resumeOrderId && !payment && (
+            <EventFeedState isLoading={!resumeError} message={resumeError ?? 'Memuat pembayaran…'} />
+          )}
           {selection && isLoading && <EventFeedState isLoading message="Memuat pesanan…" />}
           {selection && error && <EventFeedState message={error} onRetry={reload} />}
 
@@ -276,6 +282,16 @@ export default function PaymentScreen() {
                   {[event.venue?.name, event.venue?.city?.name].filter(Boolean).join(', ') || 'Lokasi menyusul'}
                 </Text>
               </Animated.View>
+
+              <View
+                accessibilityLiveRegion="polite"
+                className="flex-row items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3">
+                <Icon name="timer" size={20} color={T.glow} />
+                <Text className="flex-1 text-sm text-fg">
+                  {holdUntil > now ? 'Tiket ditahan untuk kamu. Selesaikan sebelum waktu habis.' : 'Waktu tahan habis. Kembali untuk memilih ulang.'}
+                </Text>
+                <Text className="text-base font-extrabold text-glow">{formatCountdown(Math.max(0, holdUntil - now))}</Text>
+              </View>
 
               <Animated.View entering={rise(70)} className="gap-3">
                 <Text accessibilityRole="header" className="text-lg font-extrabold text-fg">Ringkasan pesanan</Text>
@@ -404,7 +420,7 @@ export default function PaymentScreen() {
         </View>
       </ScrollView>
 
-      {selection && event && (
+      {(payment || (selection && event)) && (
         <View
           className="absolute bottom-0 left-0 right-0 border-t border-line bg-page"
           style={{ paddingBottom: insets.bottom + 12, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }}>

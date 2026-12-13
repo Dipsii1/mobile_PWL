@@ -6,7 +6,7 @@ jest.mock('@/lib/api', () => ({ request: jest.fn() }));
 
 const mockRequest = jest.mocked(request);
 
-describe('OrderService.prepareAndCheckout', () => {
+describe('OrderService.prepareCart', () => {
   beforeEach(() => {
     mockRequest.mockReset();
     mockRequest.mockImplementation((async (path: string) => {
@@ -16,8 +16,8 @@ describe('OrderService.prepareAndCheckout', () => {
     }) as typeof request);
   });
 
-  it('mengosongkan keranjang, menahan kursi dulu, lalu set tiket berdiri dan checkout tanpa membayar', async () => {
-    const order = await OrderService.prepareAndCheckout('tkn', {
+  it('mengosongkan keranjang, menahan kursi dulu, lalu set tiket berdiri tanpa checkout', async () => {
+    await OrderService.prepareCart('tkn', {
       quantities: { '5': 2, '6': 0 },
       seatMapId: '3',
       seatIds: ['10', '11'],
@@ -29,16 +29,31 @@ describe('OrderService.prepareAndCheckout', () => {
       'DELETE /cart/items/9',
       'POST /seat-maps/3/reservations',
       'PUT /cart/items',
-      'POST /cart/checkout',
     ]);
     expect(mockRequest.mock.calls[3][1]?.body).toEqual({ ticket_type_id: '5', quantity: 2 });
-    expect(order.id).toBe('77');
   });
 
   it('memakai isi keranjang dari pemanggil tanpa mengambil ulang', async () => {
-    await OrderService.prepareAndCheckout('tkn', { quantities: { '5': 1 }, seatIds: [] }, [{ id: '1', ticket_type_id: '9', quantity: 1 }]);
+    await OrderService.prepareCart('tkn', { quantities: { '5': 1 }, seatIds: [] }, [{ id: '1', ticket_type_id: '9', quantity: 1 }]);
 
     const calls = mockRequest.mock.calls.map(([path, options]) => `${options?.method ?? 'GET'} ${path}`);
-    expect(calls).toEqual(['DELETE /cart/items/9', 'PUT /cart/items', 'POST /cart/checkout']);
+    expect(calls).toEqual(['DELETE /cart/items/9', 'PUT /cart/items']);
+  });
+
+  it('menunggu pelepasan hold sebelumnya selesai sebelum mengisi keranjang lagi', async () => {
+    let finishRelease = () => {};
+    mockRequest.mockImplementation(((path: string, options?: { method?: string }) => {
+      if (options?.method === 'DELETE' && path === '/cart/items/2') return new Promise<unknown>((resolve) => (finishRelease = () => resolve(null)));
+      return Promise.resolve(path === '/cart' ? { items: [] } : null);
+    }) as typeof request);
+
+    void OrderService.releaseHold('tkn', ['2']);
+    const prepared = OrderService.prepareCart('tkn', { quantities: { '5': 1 }, seatIds: [] }, []);
+    await Promise.resolve();
+    expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(['/cart/items/2']);
+
+    finishRelease();
+    await prepared;
+    expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(['/cart/items/2', '/cart/items']);
   });
 });

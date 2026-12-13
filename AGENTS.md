@@ -111,7 +111,8 @@ src/
 - Tambah endpoint baru → tambahkan di `services/*.service.ts` + tipe di `types/`, jangan `fetch` langsung dari screen.
 - Ubah data profil lewat `useAuth().updateProfile()` agar nama di sesi ikut tersinkron.
 - Event, denah kursi, keranjang, dan pembayaran sudah memakai API (`services/event.service.ts`, `services/order.service.ts`).
-  Isi tab Tiket (`tickets.tsx`) **masih placeholder**.
+  Tab Tiket (`tickets.tsx`): "Tiket aktif" dari `GET /me/tickets`, "Daftar transaksi" dari `GET /me/orders`
+  (order pending bisa dilanjutkan: `payment/[id]?orderId=&method=` memanggil ulang `POST /payments/:orderId`).
 
 ## Auth & navigasi
 

@@ -1,7 +1,7 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -17,7 +17,9 @@ import { useSocketEvent } from '@/hooks/use-socket-event';
 import { formatEventDate, formatEventTime, formatTicketPrice } from '@/lib/event';
 import { maxQty, type Selection } from '@/lib/order';
 import { formatRupiah } from '@/services/event.service';
+import { OrderService } from '@/services/order.service';
 import type { BackendTicketType, SeatMapSeat, SeatStatus } from '@/types/event.types';
+import type { CartItem } from '@/types/order.types';
 
 // Batas backend per sekali hold kursi (reserveSeatsSchema).
 const MAX_SEATS = 20;
@@ -29,13 +31,23 @@ export default function CheckoutScreen() {
   const insets = useSafeAreaInsets();
   const { data: event, error, isLoading, reload } = useEventDetail(id);
   const { data: seatMapData, error: seatError, isLoading: seatLoading, reload: reloadSeats } = useSeatMap(id);
-  const { user } = useAuth();
+  const { user, withAuth } = useAuth();
   const isBuyer = user?.role === 'buyer';
   const dialog = useDialog();
   const [qty, setQty] = useState<Record<string, number>>({});
   const [seatIds, setSeatIds] = useState<string[]>([]);
   // Status kursi terbaru dari socket, menimpa data denah yang dimuat.
   const [liveStatus, setLiveStatus] = useState<Record<string, SeatStatus>>({});
+  const [holding, setHolding] = useState(false);
+  // Kursi yang sedang kita tahan sendiri: siaran "held" untuk kursi ini tidak boleh menghapusnya dari pilihan.
+  const ownHold = useRef(new Set<string>());
+
+  // Kembali dari layar pembayaran: hold sudah dilepas, kursi lain boleh mengambilnya lagi.
+  useFocusEffect(
+    useCallback(() => {
+      ownHold.current = new Set();
+    }, []),
+  );
 
   const tickets = event?.ticketTypes ?? [];
   const seatMap = seatMapData && {
@@ -60,7 +72,9 @@ export default function CheckoutScreen() {
     if (!seatMapData || String(data.seat_map_id) !== String(seatMapData.id)) return;
     setLiveStatus((current) => ({ ...current, ...Object.fromEntries(data.seats.map((seat) => [String(seat.id), seat.status])) }));
     // Kursi yang diambil orang lain dilepas dari pilihan.
-    const taken = new Set(data.seats.filter((seat) => seat.status !== 'available').map((seat) => String(seat.id)));
+    const taken = new Set(
+      data.seats.filter((seat) => seat.status !== 'available' && !ownHold.current.has(String(seat.id))).map((seat) => String(seat.id)),
+    );
     setSeatIds((current) => current.filter((seatId) => !taken.has(seatId)));
   });
 
@@ -91,14 +105,74 @@ export default function CheckoutScreen() {
     setSeatIds((current) => [...current, seat.id]);
   }
 
-  // Belum ada order dibuat di sini: order dibuat saat pembeli menekan Bayar di layar pembayaran.
-  function proceed() {
+  function showError(err: unknown) {
+    dialog.show({
+      title: 'Gagal menahan tiket',
+      message: err instanceof Error ? err.message : 'Terjadi kesalahan. Coba lagi.',
+      tone: 'danger',
+    });
+  }
+
+  // Lanjut menahan kursi (5 menit) & mengunci kuota di keranjang; order baru dibuat saat Bayar di layar pembayaran.
+  async function hold(items: CartItem[]) {
     const selection: Selection = {
       quantities: Object.fromEntries(Object.entries(qty).filter(([ticketId, value]) => !seatedTypes.has(ticketId) && value > 0)),
       seatMapId: seatMapData ? String(seatMapData.id) : undefined,
       seats: chosenSeats.map((seat) => ({ id: String(seat.id), label: String(seat.label), ticketTypeId: String(seat.ticket_type_id) })),
     };
-    router.push({ pathname: '/payment/[id]', params: { id, selection: JSON.stringify(selection) } });
+    setHolding(true);
+    ownHold.current = new Set(selection.seats.map((seat) => seat.id));
+    try {
+      // Isi keranjang hanya untuk percobaan pertama; bila withAuth mengulang setelah refresh token, keranjang diambil ulang.
+      let cached: CartItem[] | undefined = items;
+      await withAuth((token) => {
+        const known = cached;
+        cached = undefined;
+        return OrderService.prepareCart(
+          token,
+          { quantities: selection.quantities, seatMapId: selection.seatMapId, seatIds: selection.seats.map((seat) => seat.id) },
+          known,
+        );
+      });
+      router.push({ pathname: '/payment/[id]', params: { id, selection: JSON.stringify(selection) } });
+    } catch (err) {
+      ownHold.current = new Set();
+      showError(err);
+      // Denah dimuat ulang agar kursi yang gagal ditahan terlihat statusnya.
+      if (selection.seats.length) {
+        setLiveStatus({});
+        reloadSeats();
+      }
+    } finally {
+      setHolding(false);
+    }
+  }
+
+  // Keranjang dipakai bersama dengan web; minta izin sebelum menghapus tiket acara lain.
+  async function proceed() {
+    setHolding(true);
+    let items: CartItem[];
+    try {
+      items = (await withAuth(OrderService.getCart)).items;
+    } catch (err) {
+      setHolding(false);
+      showError(err);
+      return;
+    }
+    const ours = new Set(tickets.map((ticket) => String(ticket.id)));
+    const others = items.filter((item) => !ours.has(String(item.ticket_type_id)));
+    if (!others.length) return hold(items);
+    setHolding(false);
+    dialog.show({
+      title: 'Keranjang berisi acara lain',
+      message: `Ada ${others.length} jenis tiket acara lain di keranjang kamu. Checkout membayar seluruh isi keranjang, jadi tiket itu akan dihapus dulu.`,
+      icon: 'shopping_cart',
+      actions: [
+        { label: 'Batal', style: 'cancel' },
+        // Tidak di-await: dialog langsung tertutup, loading tampil di tombol Lanjut.
+        { label: 'Hapus & lanjut', style: 'destructive', onPress: () => void hold(items) },
+      ],
+    });
   }
 
   return (
@@ -233,13 +307,19 @@ export default function CheckoutScreen() {
             ) : (
             <PressableScale
               onPress={proceed}
-              disabled={count === 0 || !seatsReady}
+              disabled={holding || count === 0 || !seatsReady}
               accessibilityRole="button"
-              accessibilityState={{ disabled: count === 0 || !seatsReady }}
+              accessibilityState={{ busy: holding, disabled: count === 0 || !seatsReady }}
               style={{ opacity: count === 0 || !seatsReady ? 0.5 : 1 }}
               className="h-12 min-w-[132px] flex-row items-center justify-center gap-2 rounded-full bg-accent px-5">
-              <Text className="font-extrabold text-on-accent">Lanjut</Text>
-              <Icon name="arrow_forward" size={20} color={T.onAccent} />
+              {holding ? (
+                <ActivityIndicator color={T.onAccent} />
+              ) : (
+                <>
+                  <Text className="font-extrabold text-on-accent">Lanjut</Text>
+                  <Icon name="arrow_forward" size={20} color={T.onAccent} />
+                </>
+              )}
             </PressableScale>
             )}
           </View>

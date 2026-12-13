@@ -34,3 +34,65 @@ export type PaymentResult = {
   deeplink_url: string | null;
   expired_at: string | null;
 };
+
+// Disamakan dengan Backend_UKK — src/modules/order/order.types.ts (GET /me/orders).
+export type OrderStatus = 'pending' | 'paid' | 'expired' | 'cancelled' | 'refunded';
+
+export type MyOrder = {
+  id: string;
+  order_number: string;
+  status: OrderStatus;
+  subtotal: number;
+  discount: number;
+  service_fee: number;
+  total: number;
+  expired_at: string | null;
+  created_at: string;
+  items: {
+    quantity: number;
+    price: number;
+    subtotal: number;
+    ticket_type: { id: string; name: string };
+    event: {
+      id: string;
+      title: string;
+      start_at: string;
+      banner: string | null;
+      thumbnail: string | null;
+      venue: { name: string };
+    };
+  }[];
+  payment: {
+    method: PaymentMethod | null;
+    status: string;
+    va_number: string | null;
+    qr_url: string | null;
+    deeplink_url: string | null;
+  } | null;
+};
+
+// Disamakan dengan Backend_UKK — src/modules/ticket/ticket.types.ts (GET /me/tickets).
+export type MyTicket = {
+  id: string;
+  public_id: string;
+  ticket_code: string;
+  status: 'UNUSED' | 'USED' | 'CANCELLED' | 'EXPIRED';
+  checked_in_at: string | null;
+  order: { id: string; order_number: string };
+  ticket_type: { id: string; name: string };
+  event: {
+    id: string;
+    title: string;
+    slug: string;
+    gate_open_at: string | null;
+    start_at: string;
+    end_at: string;
+    banner: string | null;
+    thumbnail: string | null;
+    venue: { name: string; address: string | null };
+  };
+  /** PNG data URL berisi token acak e-ticket. */
+  qr_code: string;
+};
+
+export type ListResult<T> = { data: T[]; total: number; page: number; limit: number; totalPages: number };

@@ -1,7 +1,7 @@
 import type { ImageSourcePropType } from 'react-native';
 
 import type { BackendTicketType } from '@/types/event.types';
-import type { PaymentMethod } from '@/types/order.types';
+import type { MyOrder, MyTicket, PaymentMethod } from '@/types/order.types';
 
 // Sama dengan Backend_UKK — src/modules/cart/cart.service.ts (calculateTotals, tanpa voucher, tanpa PPN).
 export const SERVICE_FEE = 2500;
@@ -53,4 +53,27 @@ export function parseSelection(raw: string | undefined): Selection | null {
   } catch {
     return null;
   }
+}
+
+// Tiket aktif: belum dipakai dan acaranya belum selesai.
+export const isActiveTicket = (ticket: MyTicket, now: number) =>
+  ticket.status === 'UNUSED' && Date.parse(ticket.event.end_at) >= now;
+
+// Bisa lanjut bayar: masih pending, transaksi Midtrans sudah ada, dan belum lewat batas waktu.
+export const canResumePayment = (order: MyOrder, now: number) =>
+  order.status === 'pending' &&
+  !!order.payment?.method &&
+  (!order.expired_at || Date.parse(order.expired_at) > now);
+
+// Tiket aktif dikelompokkan per order + acara, urutan mengikuti daftar dari backend (terbaru dulu).
+export function groupActiveTickets(tickets: MyTicket[], now: number) {
+  const groups = new Map<string, { key: string; event: MyTicket['event']; tickets: MyTicket[] }>();
+  for (const ticket of tickets) {
+    if (!isActiveTicket(ticket, now)) continue;
+    const key = `${ticket.order.id}:${ticket.event.id}`;
+    const group = groups.get(key) ?? { key, event: ticket.event, tickets: [] };
+    group.tickets.push(ticket);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
 }

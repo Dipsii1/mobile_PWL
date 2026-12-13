@@ -10,6 +10,13 @@ const eventDate = new Intl.DateTimeFormat('id-ID', {
   year: 'numeric',
   timeZone: 'Asia/Jakarta',
 });
+const eventDay = new Intl.DateTimeFormat('id-ID', {
+  weekday: 'long',
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'Asia/Jakarta',
+});
 const eventTime = new Intl.DateTimeFormat('id-ID', {
   hour: '2-digit',
   minute: '2-digit',
@@ -33,6 +40,12 @@ export function getWeekendBounds(now: number) {
 export function formatEventDate(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? 'Jadwal menyusul' : eventDate.format(date);
+}
+
+// "Selasa, 07 Apr 2026, 14.30 WIB"
+export function formatEventSchedule(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Jadwal menyusul' : `${eventDay.format(date)}, ${eventTime.format(date)} WIB`;
 }
 
 export function formatEventTime(value: string) {
