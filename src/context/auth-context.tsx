@@ -25,6 +25,7 @@ async function refreshTokens(): Promise<string> {
 }
 
 async function deleteSession() {
+  disconnectSocket();
   await Promise.all([deleteItem(TOKEN_KEY), deleteItem(USER_KEY), deleteItem(REFRESH_KEY)]);
 }
 
@@ -177,7 +178,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Tetap hapus sesi lokal walau request gagal.
     }
-    disconnectSocket();
     await clearSession();
   }
 

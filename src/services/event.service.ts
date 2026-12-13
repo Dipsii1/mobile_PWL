@@ -13,7 +13,6 @@ export const EventService = {
     if (query?.search) params.set('search', query.search);
     if (query?.category && query.category !== 'Semua') params.set('category', query.category);
     if (query?.location) params.set('location', query.location);
-    if (query?.date) params.set('date', query.date);
 
     const qs = params.toString() ? `?${params.toString()}` : '';
     return request<EventListResult>(`/events${qs}`, { signal });

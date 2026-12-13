@@ -70,7 +70,6 @@ export type EventQuery = {
   search?: string;
   category?: string;
   location?: string;
-  date?: string;
 };
 
 export type SeatStatus = 'available' | 'held' | 'sold' | 'blocked';

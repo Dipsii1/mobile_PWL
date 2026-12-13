@@ -4,7 +4,6 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -133,7 +132,7 @@ export default function AuthScreen() {
       case 'fullName':
         return fullName.trim().length >= 2 ? undefined : 'Nama minimal 2 karakter.';
       case 'email':
-        return /^\S+@\S+\.\S+$/.test(email) ? undefined : 'Masukkan email yang valid.';
+        return /^\S+@\S+\.\S+$/.test(email.trim()) ? undefined : 'Masukkan email yang valid.';
       case 'password':
         if (mode === 'signup') {
           return password.length >= 8 ? undefined : 'Kata sandi minimal 8 karakter.';
@@ -188,7 +187,7 @@ export default function AuthScreen() {
       />
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
         className="flex-1">
         <ScrollView
           keyboardShouldPersistTaps="handled"

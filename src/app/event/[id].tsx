@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,12 +25,15 @@ export default function EventDetailScreen() {
   const { data: event, error, isLoading, reload } = useEventDetail(id);
   const { data: seatMap } = useSeatMap(id);
   const { user } = useAuth();
+  const [now] = useState(() => Date.now());
   const hasSeatMap = !!seatMap && (seatMap.sections.length + seatMap.seats.length + (seatMap.shapes?.length ?? 0)) > 0;
 
   const tickets = event?.ticketTypes ?? [];
   const showBuyBar = tickets.length > 0;
+  // Explore juga menampilkan acara lama; yang sudah selesai dianggap habis.
+  const ended = !!event && Date.parse(event.end_at) < now;
   const available = tickets.filter((ticket) => maxQty(ticket) > 0);
-  const lowestPrice = available.length ? Math.min(...available.map((ticket) => Number(ticket.price))) : null;
+  const lowestPrice = !ended && available.length ? Math.min(...available.map((ticket) => Number(ticket.price))) : null;
 
   return (
     <View className="flex-1 bg-page">
@@ -125,7 +129,7 @@ export default function EventDetailScreen() {
           <View className="w-full max-w-[640px] flex-row items-center gap-4 self-center pt-3">
             <View className="flex-1">
               <Text className="text-lg font-extrabold text-fg">
-                {lowestPrice === null ? 'Habis terjual' : lowestPrice === 0 ? 'Gratis' : formatRupiah(lowestPrice)}
+                {ended ? 'Acara selesai' : lowestPrice === null ? 'Habis terjual' : lowestPrice === 0 ? 'Gratis' : formatRupiah(lowestPrice)}
               </Text>
             </View>
             {user?.role !== 'buyer' ? (
