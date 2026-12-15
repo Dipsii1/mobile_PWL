@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, RefreshControl, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { Icon } from '@/components/tixo/icon';
 import { PressableScale } from '@/components/tixo/pressable-scale';
 import { rise, stagger, T } from '@/constants/tixo';
 import { useEventList } from '@/hooks/use-events';
+import { useSocketEvent } from '@/hooks/use-socket-event';
 import { getEventCategory } from '@/lib/event';
 
 const PAGE_SIZE = 12;
@@ -26,7 +27,12 @@ export default function ExploreScreen() {
   const [category, setCategory] = useState('');
   const [page, setPage] = useState(1);
   const { data, isLoading, error, reload } = useEventList(page, PAGE_SIZE, search, category);
-  const { data: sample } = useEventList(1, CATEGORY_SAMPLE);
+  const { data: sample, reload: reloadSample } = useEventList(1, CATEGORY_SAMPLE);
+  const handlePublished = useCallback(() => {
+    reload();
+    reloadSample();
+  }, [reload, reloadSample]);
+  useSocketEvent('event:published', handlePublished);
   const categories = [
     { slug: '', name: 'Semua', icon: 'apps' },
     ...new Map((sample?.data ?? []).map((event) => getEventCategory(event.category)).map((entry) => [entry.slug, entry])).values(),

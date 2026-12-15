@@ -36,11 +36,12 @@ function useEventRequest<T>(load: Loader<T>) {
 
   const current = result?.load === load ? result : undefined;
   const isLoading = current?.revision !== revision;
+  const reload = useCallback(() => setRevision((value) => value + 1), []);
   return {
     data: current?.data,
     error: isLoading ? undefined : current?.error,
     isLoading,
-    reload: () => setRevision((value) => value + 1),
+    reload,
   };
 }
 

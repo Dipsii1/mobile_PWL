@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +15,7 @@ import { TabFade } from '@/components/tixo/tab-fade';
 import { rise, T, TAB_INSET } from '@/constants/tixo';
 import { useAuth } from '@/context/auth-context';
 import { useEventList } from '@/hooks/use-events';
+import { useSocketEvent } from '@/hooks/use-socket-event';
 import { getEventCategory, getWeekendBounds } from '@/lib/event';
 import type { BackendEvent } from '@/types/event.types';
 
@@ -33,13 +34,19 @@ export default function HomeScreen() {
   const [category, setCategory] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const { data, error, isLoading, reload } = useEventList(1, HOME_LIMIT);
+  const focusedOnce = useRef(false);
+
+  // Perbarui daftar acara saat ada event baru disetujui admin lewat Socket.IO.
+  useSocketEvent('event:published', reload);
 
   useFocusEffect(
     useCallback(() => {
       setNow(Date.now());
+      if (focusedOnce.current) reload();
+      else focusedOnce.current = true;
       const timer = setInterval(() => setNow(Date.now()), 60_000);
       return () => clearInterval(timer);
-    }, []),
+    }, [reload]),
   );
 
   // Home hanya menampilkan acara yang belum selesai.
