@@ -1,8 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
-import { Image, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EventFeedState } from '@/components/tixo/event-feed-state';
@@ -14,7 +14,7 @@ import { rise, SPRING_SOFT, T, TAB_INSET } from '@/constants/tixo';
 import { useAuth } from '@/context/auth-context';
 import { useSocketEvent } from '@/hooks/use-socket-event';
 import { ApiError } from '@/lib/api';
-import { canResumePayment, groupActiveTickets } from '@/lib/order';
+import { canResumePayment, isActiveTicket } from '@/lib/order';
 import { OrderService } from '@/services/order.service';
 import type { MyOrder, MyTicket, OrderStatus } from '@/types/order.types';
 
@@ -70,7 +70,6 @@ export default function TicketsScreen() {
   const [orders, setOrders] = useState<MyOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   // shortcut: hanya 50 tiket & 20 transaksi terbaru, tambah paginasi bila riwayat pembeli makin panjang.
@@ -113,7 +112,7 @@ export default function TicketsScreen() {
     });
   }
 
-  const groups = groupActiveTickets(tickets ?? [], now);
+  const activeTickets = (tickets ?? []).filter((ticket) => isActiveTicket(ticket, now));
   const loading = !error && (tickets === null || orders === null);
 
   return (
@@ -151,36 +150,17 @@ export default function TicketsScreen() {
 
           {!loading && tab === 'active' && (
             <Animated.View key="active" entering={rise()}>
-              {groups.map((group) => {
-                const open = openGroup === group.key;
-                return (
-                  <PurchaseRow
-                    key={group.key}
-                    event={group.event}
-                    count={group.tickets.length}
-                    status={{ label: open ? 'Tutup QR' : 'Lihat QR', color: SUCCESS }}
-                    expanded={open}
-                    accessibilityLabel={`${group.event.title}, ${group.tickets.length} tiket. ${open ? 'Sembunyikan' : 'Tampilkan'} QR`}
-                    onPress={() => setOpenGroup(open ? null : group.key)}>
-                    {open && (
-                      <Animated.View entering={FadeIn.duration(220)} className="mt-4 gap-3">
-                        {group.tickets.map((ticket) => (
-                          <View key={ticket.id} className="items-center gap-2 rounded-2xl border border-line bg-card p-4">
-                            <Text className="text-sm font-bold text-glow">{ticket.ticket_type.name}</Text>
-                            {/* Latar putih wajib: QR di atas latar gelap sering gagal dibaca scanner. */}
-                            <View className="rounded-2xl p-3" style={{ backgroundColor: '#FFFFFF' }}>
-                              <Image source={{ uri: ticket.qr_code }} accessibilityLabel={`QR tiket ${ticket.ticket_code}`} style={{ width: 200, height: 200 }} />
-                            </View>
-                            <Text selectable className="text-sm font-bold tracking-wide text-fg">{ticket.ticket_code}</Text>
-                            <Text className="text-center text-xs text-muted">Tunjukkan QR ini ke petugas di pintu masuk.</Text>
-                          </View>
-                        ))}
-                      </Animated.View>
-                    )}
-                  </PurchaseRow>
-                );
-              })}
-              {groups.length === 0 && tickets && (
+              {activeTickets.map((ticket) => (
+                <PurchaseRow
+                  key={ticket.id}
+                  event={ticket.event}
+                  count={1}
+                  status={{ label: 'Lihat tiket', color: SUCCESS }}
+                  accessibilityLabel={`Buka e-tiket ${ticket.ticket_code}, ${ticket.event.title}`}
+                  onPress={() => router.push({ pathname: '/ticket/[id]', params: { id: ticket.id } })}
+                />
+              ))}
+              {activeTickets.length === 0 && tickets && (
                 <View className="mt-4 items-center rounded-3xl border border-line bg-card px-5 py-8">
                   <View className="h-16 w-16 items-center justify-center rounded-3xl bg-accent-soft">
                     <Icon name="qr_code_2" size={32} color={T.accent} />

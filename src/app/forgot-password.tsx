@@ -102,7 +102,7 @@ export default function ForgotPasswordScreen() {
             </Text>
             <Text className="mt-3 text-[15px] leading-5 text-muted">
               {sentMessage
-                ? `${sentMessage}. Link berlaku selama 1 jam.`
+                ? `${sentMessage}. Buka email, salin link reset, lalu tempelkan di halaman berikutnya.`
                 : 'Masukkan email akunmu, kami akan mengirim link untuk membuat kata sandi baru.'}
             </Text>
           </Animated.View>
@@ -115,10 +115,10 @@ export default function ForgotPasswordScreen() {
               </View>
 
               <PressableScale
-                onPress={goBack}
+                onPress={() => router.push('/reset-password')}
                 accessibilityRole="button"
                 className="mt-8 h-14 flex-row items-center justify-center gap-2 rounded-2xl bg-accent">
-                <Text className="text-base font-bold text-on-accent">Kembali ke halaman masuk</Text>
+                <Text className="text-base font-bold text-on-accent">Lanjut di aplikasi</Text>
                 <Icon name="arrow_forward" size={20} color={T.onAccent} />
               </PressableScale>
 

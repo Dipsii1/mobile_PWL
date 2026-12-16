@@ -31,6 +31,9 @@ export const AuthService = {
   requestPasswordReset: (email: string) =>
     request<MessageResult>('/auth/reset-password/request', { method: 'POST', body: { email } }),
 
+  confirmPasswordReset: (token: string, newPassword: string) =>
+    request<MessageResult>('/auth/reset-password/confirm', { method: 'POST', body: { token, newPassword } }),
+
   requestEmailVerification: (email: string) =>
     request<MessageResult>('/auth/verify-email/request', { method: 'POST', body: { email } }),
 };

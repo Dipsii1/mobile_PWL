@@ -27,6 +27,7 @@ export const OrderService = {
   // Riwayat order (semua status) dan e-ticket dari order lunas, milik pembeli sendiri.
   getMyOrders: (token: string, limit = 20) => request<ListResult<MyOrder>>(`/me/orders?limit=${limit}`, { token }),
   getMyTickets: (token: string, limit = 50) => request<ListResult<MyTicket>>(`/me/tickets?limit=${limit}`, { token }),
+  getMyTicket: (token: string, ticketId: string) => request<MyTicket>(`/me/tickets/${encodeURIComponent(ticketId)}`, { token }),
 
   setItem: (token: string, ticketTypeId: string | number, quantity: number) =>
     request<unknown>('/cart/items', { method: 'PUT', body: { ticket_type_id: String(ticketTypeId), quantity }, token }),

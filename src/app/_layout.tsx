@@ -60,6 +60,7 @@ function RootNavigator() {
         <Stack.Screen name="welcome" />
         <Stack.Screen name="auth" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="forgot-password" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="reset-password" options={{ animation: 'slide_from_right' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
@@ -68,6 +69,7 @@ function RootNavigator() {
         <Stack.Screen name="checkout/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="payment/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="edit-profile" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="ticket/[id]" options={{ animation: 'slide_from_right' }} />
       </Stack.Protected>
     </Stack>
   );
