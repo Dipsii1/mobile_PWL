@@ -39,7 +39,13 @@ function formatCountdown(ms: number) {
 }
 
 export default function PaymentScreen() {
-  const params = useLocalSearchParams<{ id: string; selection?: string; orderId?: string; method?: string }>();
+  const params = useLocalSearchParams<{
+    id: string;
+    selection?: string;
+    orderId?: string;
+    method?: string;
+    holdExpiresAt?: string;
+  }>();
   const insets = useSafeAreaInsets();
   const { data: event, error, isLoading, reload } = useEventDetail(params.id);
   const { withAuth } = useAuth();
@@ -59,7 +65,9 @@ export default function PaymentScreen() {
   const resumeOrderId = resumeMethod ? params.orderId : undefined;
   const [resumeError, setResumeError] = useState<string | null>(null);
   // Hold dari backend: kursi 5 menit, tiket tanpa kursi 15 menit (cartRules.lockMinutes).
-  const [holdUntil] = useState(() => Date.now() + (selection?.seats.length ? 5 : 15) * 60_000);
+  const [fallbackHoldUntil] = useState(() => Date.now() + (selection?.seats.length ? 5 : 15) * 60_000);
+  const parsedHoldUntil = Date.parse(params.holdExpiresAt ?? '');
+  const holdUntil = Number.isFinite(parsedHoldUntil) ? parsedHoldUntil : fallbackHoldUntil;
   const withAuthRef = useRef(withAuth);
 
   useEffect(() => {
@@ -89,6 +97,7 @@ export default function PaymentScreen() {
   const totals = calculateTotals(lines.reduce((sum, line) => sum + Number(line.ticket.price) * line.quantity, 0));
   const chosen = PAYMENT_METHODS.find((item) => item.value === (payment?.payment_method ?? method));
   const timeLeft = payment?.expired_at ? Math.max(0, Date.parse(payment.expired_at) - now) : null;
+  const holdExpired = !!selection && holdUntil <= now;
 
   useEffect(() => {
     if (!resumeOrderId || !resumeMethod) return;
@@ -144,10 +153,20 @@ export default function PaymentScreen() {
       dismissable: false,
       actions: [
         {
-          label: 'Lihat tiket',
-          onPress: () => {
+          label: 'Buka e-tiket',
+          onPress: async () => {
+            let ticketId: string | undefined;
+            if (payment?.order_id) {
+              try {
+                const tickets = await withAuth(OrderService.getMyTickets);
+                ticketId = tickets.data.find((ticket) => ticket.order.id === payment.order_id)?.id;
+              } catch {
+                // Jika daftar e-tiket belum bisa dimuat, arahkan ke tab Tiket untuk dicoba lagi.
+              }
+            }
             router.dismissAll();
-            router.navigate('/tickets');
+            if (ticketId) router.navigate({ pathname: '/ticket/[id]', params: { id: ticketId } });
+            else router.navigate('/tickets');
           },
         },
       ],
@@ -293,25 +312,6 @@ export default function PaymentScreen() {
                 <Text className="text-base font-extrabold text-glow">{formatCountdown(Math.max(0, holdUntil - now))}</Text>
               </View>
 
-              <Animated.View entering={rise(70)} className="gap-3">
-                <Text accessibilityRole="header" className="text-lg font-extrabold text-fg">Ringkasan pesanan</Text>
-                <View className="gap-3 rounded-2xl border border-line bg-card p-4">
-                  {lines.map(({ ticket, seats, quantity }) => (
-                    <View key={ticket.id} className="gap-0.5">
-                      <PriceRow label={`${ticket.name} × ${quantity}`} value={formatRupiah(Number(ticket.price) * quantity)} />
-                      {seats.length > 0 && (
-                        <Text className="text-xs text-muted">Kursi {seats.map((seat) => seat.label).join(', ')}</Text>
-                      )}
-                    </View>
-                  ))}
-                  <View className="h-px bg-line" />
-                  <PriceRow label="Subtotal" value={formatRupiah(totals.subtotal)} />
-                  <PriceRow label="Biaya layanan" value={formatRupiah(totals.serviceFee)} />
-                  <View className="h-px bg-line" />
-                  <PriceRow label="Total bayar" value={formatRupiah(totals.total)} strong />
-                </View>
-              </Animated.View>
-
               <Animated.View entering={rise(140)} className="gap-3">
                 <Text accessibilityRole="header" className="text-lg font-extrabold text-fg">Metode pembayaran</Text>
                 <View accessibilityRole="radiogroup" className="gap-2">
@@ -322,9 +322,9 @@ export default function PaymentScreen() {
                         key={item.value}
                         scaleTo={0.98}
                         onPress={() => setMethod(item.value)}
-                        disabled={busy}
+                        disabled={busy || holdExpired}
                         accessibilityRole="radio"
-                        accessibilityState={{ checked: active, disabled: busy }}
+                        accessibilityState={{ checked: active, disabled: busy || holdExpired }}
                         accessibilityLabel={`${item.label}. ${item.hint}`}
                         style={{ borderColor: active ? T.accent : T.line }}
                         className="min-h-16 flex-row items-center gap-3 rounded-2xl border bg-card px-4 py-3">
@@ -432,18 +432,20 @@ export default function PaymentScreen() {
               </Text>
             </View>
             <PressableScale
-              onPress={payment ? checkStatus : pay}
-              disabled={busy || (!payment && !method)}
+              onPress={payment ? checkStatus : holdExpired ? () => router.back() : pay}
+              disabled={busy || (!payment && !holdExpired && !method)}
               accessibilityRole="button"
-              accessibilityState={{ busy, disabled: !payment && !method }}
-              style={{ opacity: !payment && !method ? 0.5 : 1 }}
+              accessibilityState={{ busy, disabled: busy || (!payment && !holdExpired && !method) }}
+              style={{ opacity: busy || (!payment && !holdExpired && !method) ? 0.5 : 1 }}
               className="h-12 min-w-[132px] flex-row items-center justify-center gap-2 rounded-full bg-accent px-5">
               {busy ? (
                 <ActivityIndicator color={T.onAccent} />
               ) : (
                 <>
-                  <Icon name={payment ? 'task_alt' : 'payments'} size={20} color={T.onAccent} />
-                  <Text className="font-extrabold text-on-accent">{payment ? 'Saya sudah bayar' : 'Bayar'}</Text>
+                  <Icon name={payment ? 'task_alt' : holdExpired ? 'refresh' : 'payments'} size={20} color={T.onAccent} />
+                  <Text className="font-extrabold text-on-accent">
+                    {payment ? 'Saya sudah bayar' : holdExpired ? 'Pilih ulang' : 'Bayar'}
+                  </Text>
                 </>
               )}
             </PressableScale>

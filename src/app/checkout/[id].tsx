@@ -125,7 +125,7 @@ export default function CheckoutScreen() {
     try {
       // Isi keranjang hanya untuk percobaan pertama; bila withAuth mengulang setelah refresh token, keranjang diambil ulang.
       let cached: CartItem[] | undefined = items;
-      await withAuth((token) => {
+      const holdExpiresAt = await withAuth((token) => {
         const known = cached;
         cached = undefined;
         return OrderService.prepareCart(
@@ -134,7 +134,10 @@ export default function CheckoutScreen() {
           known,
         );
       });
-      router.push({ pathname: '/payment/[id]', params: { id, selection: JSON.stringify(selection) } });
+      router.push({
+        pathname: '/payment/[id]',
+        params: { id, selection: JSON.stringify(selection), holdExpiresAt: holdExpiresAt ?? undefined },
+      });
     } catch (err) {
       ownHold.current = new Set();
       showError(err);

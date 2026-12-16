@@ -192,7 +192,8 @@ export default function TicketsScreen() {
                     event={event}
                     count={count}
                     status={status}
-                    accessibilityLabel={`${event.title}, ${count} tiket, ${status.label}`}>
+                    accessibilityLabel={`${event.title}, ${count} tiket, ${status.label}`}
+                    onPress={() => router.push({ pathname: '/order/[id]', params: { id: order.id } })}>
                     {canResumePayment(order, now) && (
                       <PressableScale
                         onPress={() => resume(order)}
