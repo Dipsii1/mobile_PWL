@@ -71,6 +71,7 @@ function RootNavigator() {
         <Stack.Screen name="edit-profile" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="ticket/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="order/[id]" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="notifications" options={{ animation: 'slide_from_right' }} />
       </Stack.Protected>
     </Stack>
   );

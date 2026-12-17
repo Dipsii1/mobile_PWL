@@ -103,6 +103,13 @@ export default function HomeScreen() {
                 </View>
               </PressableScale>
               <PressableScale
+                onPress={() => router.navigate('/notifications')}
+                accessibilityLabel="Buka notifikasi"
+                accessibilityRole="button"
+                className="h-12 w-12 items-center justify-center rounded-full border border-line bg-card">
+                <Icon name="notifications" size={22} />
+              </PressableScale>
+              <PressableScale
                 onPress={() => router.navigate('/profile')}
                 accessibilityLabel="Buka profil"
                 accessibilityRole="button"

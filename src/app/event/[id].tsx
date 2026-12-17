@@ -17,7 +17,6 @@ import { TERMS, TERMS_UPDATED } from '@/data/terms';
 import { useEventDetail, useSeatMap } from '@/hooks/use-events';
 import { formatEventDate, formatEventTime, formatTicketPrice, getEventCategory } from '@/lib/event';
 import { maxQty } from '@/lib/order';
-import { formatRupiah } from '@/services/event.service';
 
 export default function EventDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -33,7 +32,7 @@ export default function EventDetailScreen() {
   // Explore juga menampilkan acara lama; yang sudah selesai dianggap habis.
   const ended = !!event && Date.parse(event.end_at) < now;
   const available = tickets.filter((ticket) => maxQty(ticket) > 0);
-  const lowestPrice = !ended && available.length ? Math.min(...available.map((ticket) => Number(ticket.price))) : null;
+  const canBuy = !ended && available.length > 0;
 
   return (
     <View className="flex-1 bg-page">
@@ -126,21 +125,16 @@ export default function EventDetailScreen() {
         <View
           className="absolute bottom-0 left-0 right-0 border-t border-line bg-page"
           style={{ paddingBottom: insets.bottom + 12, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }}>
-          <View className="w-full max-w-[640px] flex-row items-center gap-4 self-center pt-3">
-            <View className="flex-1">
-              <Text className="text-lg font-extrabold text-fg">
-                {ended ? 'Acara selesai' : lowestPrice === null ? 'Habis terjual' : lowestPrice === 0 ? 'Gratis' : formatRupiah(lowestPrice)}
-              </Text>
-            </View>
+          <View className="w-full max-w-[640px] flex-row items-center justify-end self-center pt-3">
             {user?.role !== 'buyer' ? (
               <Text className="max-w-[160px] text-right text-sm text-muted">Pembelian hanya untuk akun pembeli</Text>
             ) : (
             <PressableScale
               onPress={() => router.push({ pathname: '/checkout/[id]', params: { id } })}
-              disabled={lowestPrice === null}
+              disabled={!canBuy}
               accessibilityRole="button"
-              accessibilityState={{ disabled: lowestPrice === null }}
-              style={{ opacity: lowestPrice === null ? 0.5 : 1 }}
+              accessibilityState={{ disabled: !canBuy }}
+              style={{ opacity: canBuy ? 1 : 0.5 }}
               className="h-12 min-w-[132px] flex-row items-center justify-center gap-2 rounded-full bg-accent px-5">
               <Icon name="confirmation_number" size={20} color={T.onAccent} />
               <Text className="font-extrabold text-on-accent">Beli tiket</Text>

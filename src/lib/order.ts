@@ -3,7 +3,7 @@ import type { ImageSourcePropType } from 'react-native';
 import type { BackendTicketType } from '@/types/event.types';
 import type { MyOrder, MyTicket, PaymentMethod } from '@/types/order.types';
 
-// Sama dengan Backend_UKK — src/modules/cart/cart.service.ts (calculateTotals, tanpa voucher, tanpa PPN).
+// Biaya dasar mengikuti Backend_UKK — src/modules/cart/cart.service.ts; voucher dihitung final oleh backend.
 export const SERVICE_FEE = 2500;
 
 export function calculateTotals(subtotal: number) {

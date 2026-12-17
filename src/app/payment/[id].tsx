@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useDialog } from '@/components/tixo/dialog';
 import { EventFeedState } from '@/components/tixo/event-feed-state';
+import { Field } from '@/components/tixo/field';
 import { Icon } from '@/components/tixo/icon';
 import { PaymentLogo } from '@/components/tixo/payment-logo';
 import { PressableScale } from '@/components/tixo/pressable-scale';
@@ -52,6 +53,8 @@ export default function PaymentScreen() {
   const dialog = useDialog();
   const selection = parseSelection(params.selection);
   const [method, setMethod] = useState<PaymentMethod | null>(null);
+  const [voucherCode, setVoucherCode] = useState('');
+  const [checkoutCreated, setCheckoutCreated] = useState(false);
   const [payment, setPayment] = useState<PaymentResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -95,6 +98,7 @@ export default function PaymentScreen() {
     })
     .filter((line) => line.quantity > 0);
   const totals = calculateTotals(lines.reduce((sum, line) => sum + Number(line.ticket.price) * line.quantity, 0));
+  const appliedDiscount = payment ? Math.max(0, totals.total - payment.gross_amount) : 0;
   const chosen = PAYMENT_METHODS.find((item) => item.value === (payment?.payment_method ?? method));
   const timeLeft = payment?.expired_at ? Math.max(0, Date.parse(payment.expired_at) - now) : null;
   const holdExpired = !!selection && holdUntil <= now;
@@ -201,15 +205,25 @@ export default function PaymentScreen() {
     const checkingOut = !orderId.current;
     setBusy(true);
     try {
-      if (!orderId.current) orderId.current = (await withAuth(OrderService.checkout)).id;
+      if (!orderId.current) {
+        const createdOrder = await withAuth((token) => OrderService.checkout(token, voucherCode));
+        orderId.current = createdOrder.id;
+        setCheckoutCreated(true);
+      }
       const created = orderId.current;
       setPayment(await withAuth((token) => OrderService.pay(token, created, method)));
     } catch (err) {
       const conflict = err instanceof ApiError && err.status === 409;
       // Order kedaluwarsa/tidak bisa dibayar: lupakan agar percobaan berikutnya checkout ulang.
-      if (conflict) orderId.current = null;
+      if (conflict) {
+        orderId.current = null;
+        setCheckoutCreated(false);
+      }
+      const voucherRejected = conflict && voucherCode.trim() && err instanceof Error && /voucher/i.test(err.message);
       // Hold kedaluwarsa atau tiket sudah tidak tersedia: pembeli perlu memilih ulang.
-      if (conflict && checkingOut) {
+      if (voucherRejected) {
+        showError('Voucher tidak dapat digunakan', err);
+      } else if (conflict && checkingOut) {
         dialog.show({
           title: 'Tiket tidak lagi ditahan',
           message: err.message,
@@ -292,6 +306,16 @@ export default function PaymentScreen() {
 
           {selection && event && !payment && (
             <>
+              <View
+                accessibilityLiveRegion="polite"
+                className="flex-row items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3">
+                <Icon name="timer" size={20} color={T.glow} />
+                <Text className="flex-1 text-sm text-fg">
+                  {holdUntil > now ? 'Tiket ditahan untuk kamu. Selesaikan sebelum waktu habis.' : 'Waktu tahan habis. Kembali untuk memilih ulang.'}
+                </Text>
+                <Text className="text-base font-extrabold text-glow">{formatCountdown(Math.max(0, holdUntil - now))}</Text>
+              </View>
+
               <Animated.View entering={rise()} className="gap-1 rounded-2xl border border-line bg-card p-4">
                 <Text className="text-base font-extrabold text-fg">{event.title}</Text>
                 <Text className="text-sm text-muted">
@@ -302,15 +326,48 @@ export default function PaymentScreen() {
                 </Text>
               </Animated.View>
 
-              <View
-                accessibilityLiveRegion="polite"
-                className="flex-row items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3">
-                <Icon name="timer" size={20} color={T.glow} />
-                <Text className="flex-1 text-sm text-fg">
-                  {holdUntil > now ? 'Tiket ditahan untuk kamu. Selesaikan sebelum waktu habis.' : 'Waktu tahan habis. Kembali untuk memilih ulang.'}
+              <Animated.View entering={rise(70)} className="gap-3 rounded-2xl border border-line bg-card p-4">
+                <Text accessibilityRole="header" className="text-base font-extrabold text-fg">Rincian pembayaran</Text>
+                {lines.map(({ ticket, seats, quantity }) => (
+                  <View key={ticket.id} className="gap-1">
+                    <View className="flex-row items-center justify-between gap-3">
+                      <Text className="flex-1 text-sm text-muted">{ticket.name} × {quantity}</Text>
+                      <Text className="text-sm font-semibold text-fg">
+                        {formatRupiah(Number(ticket.price) * quantity)}
+                      </Text>
+                    </View>
+                    {seats.length > 0 && (
+                      <Text className="text-xs text-muted">Kursi: {seats.map((seat) => seat.label).join(', ')}</Text>
+                    )}
+                  </View>
+                ))}
+                <View className="h-px bg-line" />
+                <PriceRow label="Subtotal tiket" value={formatRupiah(totals.subtotal)} />
+                <PriceRow label="Biaya layanan" value={formatRupiah(totals.serviceFee)} />
+                <PriceRow
+                  label={voucherCode.trim() ? 'Total sebelum diskon' : 'Total'}
+                  value={formatRupiah(totals.total)}
+                  strong
+                />
+              </Animated.View>
+
+              <Animated.View entering={rise(100)} className="gap-3 rounded-2xl border border-line bg-card p-4">
+                <Text accessibilityRole="header" className="text-base font-extrabold text-fg">Punya kode voucher?</Text>
+                <Field
+                  label="Kode voucher"
+                  icon="sell"
+                  placeholder="Masukkan kode voucher"
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  value={voucherCode}
+                  onChangeText={setVoucherCode}
+                  editable={!busy && !payment && !resumeOrderId && !checkoutCreated}
+                  returnKeyType="done"
+                />
+                <Text className="text-xs leading-5 text-muted">
+                  Voucher divalidasi saat kamu menekan Bayar. Diskon final ditampilkan setelah checkout berhasil.
                 </Text>
-                <Text className="text-base font-extrabold text-glow">{formatCountdown(Math.max(0, holdUntil - now))}</Text>
-              </View>
+              </Animated.View>
 
               <Animated.View entering={rise(140)} className="gap-3">
                 <Text accessibilityRole="header" className="text-lg font-extrabold text-fg">Metode pembayaran</Text>
@@ -358,6 +415,9 @@ export default function PaymentScreen() {
                   </Text>
                 </View>
                 <View className="h-px bg-line" />
+                <PriceRow label="Subtotal tiket" value={formatRupiah(totals.subtotal)} />
+                <PriceRow label="Biaya layanan" value={formatRupiah(totals.serviceFee)} />
+                {appliedDiscount > 0 && <PriceRow label="Diskon voucher" value={`−${formatRupiah(appliedDiscount)}`} />}
                 <PriceRow label="Total bayar" value={formatRupiah(payment.gross_amount)} strong />
                 <Text className="text-xs text-muted">No. pesanan {payment.order_number}</Text>
               </Animated.View>
@@ -426,7 +486,9 @@ export default function PaymentScreen() {
           style={{ paddingBottom: insets.bottom + 12, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }}>
           <View className="w-full max-w-[640px] flex-row items-center gap-4 self-center pt-3">
             <View className="flex-1">
-              <Text className="text-xs text-muted">{payment ? 'Sudah transfer?' : 'Total bayar'}</Text>
+              <Text className="text-xs text-muted">
+                {payment ? 'Sudah transfer?' : voucherCode.trim() ? 'Total sebelum diskon' : 'Total bayar'}
+              </Text>
               <Text className="text-lg font-extrabold text-fg">
                 {formatRupiah(payment ? payment.gross_amount : totals.total)}
               </Text>

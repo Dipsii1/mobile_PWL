@@ -56,7 +56,12 @@ export const OrderService = {
       { method: 'POST', body: { seat_ids: seatIds }, token },
     ),
 
-  checkout: (token: string) => request<Order>('/cart/checkout', { method: 'POST', body: {}, token }),
+  checkout: (token: string, voucherCode?: string) =>
+    request<Order>('/cart/checkout', {
+      method: 'POST',
+      body: voucherCode?.trim() ? { voucher_code: voucherCode.trim().toUpperCase() } : {},
+      token,
+    }),
 
   // Bila transaksi pending sudah ada, backend mengembalikan transaksi yang sama (metode tidak bisa diganti).
   pay: (token: string, orderId: string | number, method: PaymentMethod) =>

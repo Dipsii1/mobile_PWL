@@ -60,6 +60,12 @@ export default function OrderDetailScreen() {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (!order || !['pending', 'expired'].includes(order.status) || order.payment?.status !== 'pending') return;
+    const timer = setInterval(() => setRetry((value) => value + 1), 30_000);
+    return () => clearInterval(timer);
+  }, [order]);
+
   const status = order ? STATUS[order.status] : null;
   const method = order?.payment?.method
     ? PAYMENT_METHODS.find((item) => item.value === order.payment?.method)?.label
@@ -81,7 +87,7 @@ export default function OrderDetailScreen() {
       </PressableScale>
       <Text accessibilityRole="header" className="text-xl font-extrabold text-fg">Rincian transaksi</Text>
     </View>
-    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 28 }}>
+    <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 32, paddingBottom: insets.bottom + 28 }}>
       <View className="mx-auto w-full max-w-[640px] gap-4">
         {loading && <EventFeedState isLoading message="Memuat rincian transaksi…" />}
         {!!error && !order && <EventFeedState message={error} onRetry={() => { setError(null); setLoading(true); setRetry((value) => value + 1); }} />}
@@ -129,7 +135,11 @@ export default function OrderDetailScreen() {
             <View className="h-px bg-line" />
             <Money label="Total" value={order.total} total />
             <Text className="mt-2 text-sm text-muted">Metode: {method ?? (order.payment ? 'Pembayaran' : 'Belum dibayar')}</Text>
-            {order.payment?.status && <Text className="text-sm text-muted">Status pembayaran: {order.payment.status}</Text>}
+            {order.payment?.status && <Text className="text-sm text-muted">
+              Status pembayaran: {order.status === 'expired' && order.payment.status === 'pending'
+                ? 'Kedaluwarsa (menunggu konfirmasi Midtrans)'
+                : order.payment.status}
+            </Text>}
           </View>
           {canResumePayment(order, now) && <PressableScale onPress={continuePayment} accessibilityRole="button"
             className="h-12 flex-row items-center justify-center gap-2 rounded-full bg-accent">
