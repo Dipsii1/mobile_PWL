@@ -1,5 +1,5 @@
 import { ApiError, request } from '@/lib/api';
-import type { BackendEventDetail, EventListResult, EventQuery, SeatMap } from '@/types/event.types';
+import type { BackendEventDetail, EventFilterOptions, EventListResult, EventQuery, SeatMap } from '@/types/event.types';
 
 export function formatRupiah(amount: number): string {
   return `Rp${amount.toLocaleString('id-ID')}`;
@@ -13,10 +13,13 @@ export const EventService = {
     if (query?.search) params.set('search', query.search);
     if (query?.category && query.category !== 'Semua') params.set('category', query.category);
     if (query?.location) params.set('location', query.location);
+    if (query?.upcoming) params.set('upcoming', 'true');
 
     const qs = params.toString() ? `?${params.toString()}` : '';
     return request<EventListResult>(`/events${qs}`, { signal });
   },
+
+  getFilters: (signal?: AbortSignal) => request<EventFilterOptions>('/events/filters', { signal }),
 
   getById: (id: string | number, signal?: AbortSignal) =>
     request<BackendEventDetail>(`/events/${encodeURIComponent(id)}`, { signal }),

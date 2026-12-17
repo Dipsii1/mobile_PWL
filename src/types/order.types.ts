@@ -3,9 +3,25 @@ export type CartItem = {
   id: string;
   ticket_type_id: string;
   quantity: number;
+  unit_price: number;
+  subtotal: number;
+  unit_price_formatted: string;
+  subtotal_formatted: string;
+  lock_expires_at: string | null;
+  ticket_type: {
+    id: string;
+    name: string;
+    event: { id: string; title: string; status: string; is_published: boolean };
+  };
 };
 
-export type Cart = { items: CartItem[] };
+export type Cart = {
+  id?: string;
+  public_id?: string;
+  items: CartItem[];
+  subtotal: number;
+  subtotal_formatted: string;
+};
 
 export type Order = {
   id: string;

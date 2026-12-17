@@ -12,13 +12,11 @@ import { Field } from '@/components/tixo/field';
 import { Icon } from '@/components/tixo/icon';
 import { PressableScale } from '@/components/tixo/pressable-scale';
 import { rise, stagger, T } from '@/constants/tixo';
-import { useEventList } from '@/hooks/use-events';
+import { useEventFilters, useEventList } from '@/hooks/use-events';
 import { useSocketEvent } from '@/hooks/use-socket-event';
 import { getEventCategory } from '@/lib/event';
 
 const PAGE_SIZE = 12;
-// shortcut: kategori diambil dari 50 event pertama (backend belum punya endpoint kategori publik), ganti bila endpoint ada.
-const CATEGORY_SAMPLE = 50;
 
 export default function ExploreScreen() {
   const insets = useSafeAreaInsets();
@@ -26,17 +24,22 @@ export default function ExploreScreen() {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [page, setPage] = useState(1);
-  const { data, isLoading, error, reload } = useEventList(page, PAGE_SIZE, search, category);
-  const { data: sample, reload: reloadSample } = useEventList(1, CATEGORY_SAMPLE);
+  const { data, isLoading, error, reload } = useEventList(page, PAGE_SIZE, search, category, '', true);
+  const { data: filterOptions, reload: reloadFilters } = useEventFilters();
   const handlePublished = useCallback(() => {
     reload();
-    reloadSample();
-  }, [reload, reloadSample]);
+    reloadFilters();
+  }, [reload, reloadFilters]);
   useSocketEvent('event:published', handlePublished);
   const categories = [
     { slug: '', name: 'Semua', icon: 'apps' },
-    ...new Map((sample?.data ?? []).map((event) => getEventCategory(event.category)).map((entry) => [entry.slug, entry])).values(),
+    ...new Map((filterOptions?.categories ?? []).map((categoryOption) => getEventCategory(categoryOption)).map((entry) => [entry.slug, entry])).values(),
   ];
+
+  const refresh = useCallback(() => {
+    reload();
+    reloadFilters();
+  }, [reload, reloadFilters]);
 
   useEffect(() => {
     const query = input.trim();
@@ -57,7 +60,7 @@ export default function ExploreScreen() {
         refreshControl={
           <RefreshControl
             refreshing={!!data && isLoading}
-            onRefresh={reload}
+            onRefresh={refresh}
             tintColor={T.accent}
             colors={[T.accent]}
           />

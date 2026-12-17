@@ -80,14 +80,14 @@ export default function OrderDetailScreen() {
 
   return <View className="flex-1 bg-page">
     <StatusBar style="light" />
-    <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }} className="h-14 flex-row items-center gap-3">
+    <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }} className="flex-row items-center gap-3 pb-2">
       <PressableScale onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Kembali"
         className="h-11 w-11 items-center justify-center rounded-full bg-card">
         <Icon name="arrow_back" size={20} />
       </PressableScale>
       <Text accessibilityRole="header" className="text-xl font-extrabold text-fg">Rincian transaksi</Text>
     </View>
-    <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 32, paddingBottom: insets.bottom + 28 }}>
+    <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 20, paddingBottom: insets.bottom + 28 }}>
       <View className="mx-auto w-full max-w-[640px] gap-4">
         {loading && <EventFeedState isLoading message="Memuat rincian transaksi…" />}
         {!!error && !order && <EventFeedState message={error} onRetry={() => { setError(null); setLoading(true); setRetry((value) => value + 1); }} />}
@@ -108,7 +108,7 @@ export default function OrderDetailScreen() {
               </Text>
             </View>
             <View className="h-px bg-line" />
-            <View className="flex-row items-center justify-between gap-3">
+            <View className="gap-1">
               <Text className="text-xs text-muted">Nomor invoice</Text>
               <Text selectable className="text-sm font-bold text-fg">{order.order_number}</Text>
             </View>

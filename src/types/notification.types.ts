@@ -5,6 +5,8 @@ export type AppNotification = {
   title: string;
   message: string | null;
   type: NotificationType;
+  reference_type?: string | null;
+  reference_id?: string | number | null;
   is_read: boolean;
   read_at: string | null;
   created_at: string;

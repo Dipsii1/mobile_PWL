@@ -45,12 +45,16 @@ function useEventRequest<T>(load: Loader<T>) {
   };
 }
 
-export function useEventList(page: number, limit: number, search = '', category = '') {
+export function useEventList(page: number, limit: number, search = '', category = '', location = '', upcoming = false) {
   const load = useCallback(
-    (signal: AbortSignal) => EventService.getAll({ page, limit, search, category }, signal),
-    [category, limit, page, search],
+    (signal: AbortSignal) => EventService.getAll({ page, limit, search, category, location, upcoming }, signal),
+    [category, limit, location, page, search, upcoming],
   );
   return useEventRequest(load);
+}
+
+export function useEventFilters() {
+  return useEventRequest(useCallback((signal: AbortSignal) => EventService.getFilters(signal), []));
 }
 
 export function useEventDetail(id: string) {

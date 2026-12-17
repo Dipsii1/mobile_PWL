@@ -25,7 +25,7 @@ export const OrderService = {
   getCart: (token: string) => request<Cart>('/cart', { token }),
 
   // Riwayat order (semua status) dan e-ticket dari order lunas, milik pembeli sendiri.
-  getMyOrders: (token: string, limit = 20) => request<ListResult<MyOrder>>(`/me/orders?limit=${limit}`, { token }),
+  getMyOrders: (token: string, page = 1, limit = 20) => request<ListResult<MyOrder>>('/me/orders?page=' + page + '&limit=' + limit, { token }),
   async getMyOrder(token: string, orderId: string): Promise<MyOrder | null> {
     let page = 1;
     let totalPages = 1;
@@ -38,7 +38,7 @@ export const OrderService = {
     }
     return null;
   },
-  getMyTickets: (token: string, limit = 50) => request<ListResult<MyTicket>>(`/me/tickets?limit=${limit}`, { token }),
+  getMyTickets: (token: string, page = 1, limit = 50) => request<ListResult<MyTicket>>('/me/tickets?page=' + page + '&limit=' + limit, { token }),
   getMyTicket: (token: string, ticketId: string) => request<MyTicket>(`/me/tickets/${encodeURIComponent(ticketId)}`, { token }),
 
   setItem: (token: string, ticketTypeId: string | number, quantity: number) =>
@@ -74,7 +74,7 @@ export const OrderService = {
   // Checkout membawa seluruh isi keranjang, jadi keranjang dikosongkan dulu lalu diisi sesuai pilihan di layar.
   // Dipanggil saat menekan Lanjut: kursi ditahan 5 menit & kuota tiket dikunci, belum ada order.
   // `items`: isi keranjang yang sudah diambil pemanggil; diambil ulang bila tidak ada (mis. saat diulang setelah refresh token).
-  async prepareCart(token: string, { quantities, seatMapId, seatIds }: BuyInput, items?: CartItem[]): Promise<string | null> {
+  async prepareCart(token: string, { quantities, seatMapId, seatIds }: BuyInput, items?: Pick<CartItem, 'id' | 'ticket_type_id' | 'quantity'>[]): Promise<string | null> {
     // Pelepasan hold sebelumnya harus selesai dulu, agar tidak menghapus hold yang baru dibuat.
     await lastRelease;
     for (const item of items ?? (await OrderService.getCart(token)).items) await OrderService.removeItem(token, item.ticket_type_id);

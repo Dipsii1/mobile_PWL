@@ -23,6 +23,18 @@ In the output, you'll find options to open the app in a
 - [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
 - [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
 
+## Push notifications and EAS builds
+
+Remote push notifications need Firebase Cloud Messaging credentials and a development or preview build; Expo Go does not support remote push on Android. The EAS project ID and build profiles are configured in `app.json` and `eas.json`.
+
+1. Sign in with `npx eas-cli@latest login`.
+2. Create a Firebase Android app with package ID `com.tixo.mobile` and download its `google-services.json`. For EAS builds, upload it as the `GOOGLE_SERVICES_JSON` file environment variable; for local builds, set `GOOGLE_SERVICES_JSON` to the file path. Keep the file out of Git.
+3. Add the Firebase service account key as the project's FCM V1 credential in EAS. See [Expo's FCM V1 setup](https://docs.expo.dev/push-notifications/fcm-credentials/).
+4. Build for Android with `npx eas-cli@latest build --platform android --profile development` (use `ios` for iOS).
+5. Install the new build on a device, then run `npx expo start` and enable push from Tixo's Notifications screen.
+
+Use the `preview` profile for an installable Android APK and `production` for store builds.
+
 You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
 ### Other setup steps

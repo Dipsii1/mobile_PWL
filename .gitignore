@@ -33,6 +33,10 @@ yarn-error.*
 # local env files
 .env*.local
 
+# Firebase credentials
+google-services.json
+google-services.*.json
+
 # JetBrains IDE
 .idea/
 

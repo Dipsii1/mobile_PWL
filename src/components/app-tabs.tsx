@@ -18,7 +18,7 @@ import { EASE_OUT, SPRING, SPRING_SOFT, T } from '@/constants/tixo';
 
 const TABS = [
   { name: 'home', href: '/home', label: 'Beranda', icon: 'home' },
-  { name: 'tickets', href: '/tickets', label: 'Tiketku', icon: 'qr_code_2' },
+  { name: 'tickets', href: '/tickets', label: 'Tiketku', icon: 'confirmation_number' },
   { name: 'profile', href: '/profile', label: 'Profil', icon: 'person' },
 ] as const;
 

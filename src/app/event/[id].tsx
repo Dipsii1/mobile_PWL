@@ -29,7 +29,7 @@ export default function EventDetailScreen() {
 
   const tickets = event?.ticketTypes ?? [];
   const showBuyBar = tickets.length > 0;
-  // Explore juga menampilkan acara lama; yang sudah selesai dianggap habis.
+  // Tiket, notifikasi, dan transaksi masih bisa membuka acara lama; yang sudah selesai dianggap habis.
   const ended = !!event && Date.parse(event.end_at) < now;
   const available = tickets.filter((ticket) => maxQty(ticket) > 0);
   const canBuy = !ended && available.length > 0;

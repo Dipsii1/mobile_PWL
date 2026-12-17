@@ -113,7 +113,7 @@ export default function CheckoutScreen() {
     });
   }
 
-  // Lanjut menahan kursi (5 menit) & mengunci kuota di keranjang; order baru dibuat saat Bayar di layar pembayaran.
+  // Lanjut menahan kursi (5 menit) & mengunci kuota; order baru dibuat saat Bayar di layar pembayaran.
   async function hold(items: CartItem[]) {
     const selection: Selection = {
       quantities: Object.fromEntries(Object.entries(qty).filter(([ticketId, value]) => !seatedTypes.has(ticketId) && value > 0)),
@@ -123,7 +123,7 @@ export default function CheckoutScreen() {
     setHolding(true);
     ownHold.current = new Set(selection.seats.map((seat) => seat.id));
     try {
-      // Isi keranjang hanya untuk percobaan pertama; bila withAuth mengulang setelah refresh token, keranjang diambil ulang.
+      // Isi tiket hanya untuk percobaan pertama; bila withAuth mengulang setelah refresh token, backend mengambil ulang.
       let cached: CartItem[] | undefined = items;
       const holdExpiresAt = await withAuth((token) => {
         const known = cached;
@@ -151,7 +151,7 @@ export default function CheckoutScreen() {
     }
   }
 
-  // Keranjang dipakai bersama dengan web; minta izin sebelum menghapus tiket acara lain.
+  // Checkout mengikuti pilihan di acara ini dan mengganti reservasi lama bila ada.
   async function proceed() {
     setHolding(true);
     let items: CartItem[];
@@ -162,20 +162,7 @@ export default function CheckoutScreen() {
       showError(err);
       return;
     }
-    const ours = new Set(tickets.map((ticket) => String(ticket.id)));
-    const others = items.filter((item) => !ours.has(String(item.ticket_type_id)));
-    if (!others.length) return hold(items);
-    setHolding(false);
-    dialog.show({
-      title: 'Keranjang berisi acara lain',
-      message: `Ada ${others.length} jenis tiket acara lain di keranjang kamu. Checkout membayar seluruh isi keranjang, jadi tiket itu akan dihapus dulu.`,
-      icon: 'shopping_cart',
-      actions: [
-        { label: 'Batal', style: 'cancel' },
-        // Tidak di-await: dialog langsung tertutup, loading tampil di tombol Lanjut.
-        { label: 'Hapus & lanjut', style: 'destructive', onPress: () => void hold(items) },
-      ],
-    });
+    await hold(items);
   }
 
   return (

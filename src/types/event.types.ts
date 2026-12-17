@@ -70,6 +70,12 @@ export type EventQuery = {
   search?: string;
   category?: string;
   location?: string;
+  upcoming?: boolean;
+};
+
+export type EventFilterOptions = {
+  categories: BackendCategory[];
+  cities: string[];
 };
 
 export type SeatStatus = 'available' | 'held' | 'sold' | 'blocked';

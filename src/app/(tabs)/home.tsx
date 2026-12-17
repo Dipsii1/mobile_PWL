@@ -7,36 +7,43 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CityPicker } from '@/components/tixo/city-picker';
 import { EventFeedState } from '@/components/tixo/event-feed-state';
-import { EventRow } from '@/components/tixo/event-row';
-import { EventBannerCarousel, EventPosterCarousel, PromoBannerCarousel } from '@/components/tixo/home-event-carousels';
+import { EventImageCard } from '@/components/tixo/event-image-card';
+import { EventBannerCarousel, PromoBannerCarousel } from '@/components/tixo/home-event-carousels';
 import { Icon } from '@/components/tixo/icon';
 import { PressableScale } from '@/components/tixo/pressable-scale';
 import { TabFade } from '@/components/tixo/tab-fade';
 import { rise, T, TAB_INSET } from '@/constants/tixo';
 import { useAuth } from '@/context/auth-context';
-import { useEventList } from '@/hooks/use-events';
+import { useEventFilters, useEventList } from '@/hooks/use-events';
 import { useSocketEvent } from '@/hooks/use-socket-event';
-import { getEventCategory, getWeekendBounds } from '@/lib/event';
+import { getEventCategory } from '@/lib/event';
 import { BannerService } from '@/services/banner.service';
+import { NotificationService } from '@/services/notification.service';
 import type { PromoBanner } from '@/types/banner.types';
 import type { BackendEvent } from '@/types/event.types';
 
-// shortcut: kota & filter dihitung dari 50 event pertama, ganti ke query `location` backend bila event makin banyak.
 const HOME_LIMIT = 50;
 const BANNER_LIMIT = 15;
 const NO_EVENTS: BackendEvent[] = [];
+const NO_CITIES: string[] = [];
 
 export default function HomeScreen() {
-  const { user } = useAuth();
+  const { user, withAuth } = useAuth();
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const width = Math.floor(Math.min(760, screenWidth - insets.left - insets.right));
-  const [now, setNow] = useState(() => Date.now());
   const [city, setCity] = useState('');
   const [category, setCategory] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [promoBanners, setPromoBanners] = useState<PromoBanner[]>([]);
-  const { data, error, isLoading, reload } = useEventList(1, HOME_LIMIT);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const { data: filterOptions } = useEventFilters();
+  const cities = filterOptions?.cities ?? NO_CITIES;
+  const categories = filterOptions?.categories ?? [];
+  const categoryOptions = categories.map((item) => ({ ...getEventCategory(item), slug: item.slug || item.name }));
+  const activeCity = cities.includes(city) ? city : '';
+  const activeCategory = categories.some((item) => (item.slug || item.name) === category) ? category : '';
+  const { data, error, isLoading, reload } = useEventList(1, HOME_LIMIT, '', activeCategory, activeCity, true);
   const focusedOnce = useRef(false);
 
   const loadPromoBanners = useCallback(async () => {
@@ -47,37 +54,30 @@ export default function HomeScreen() {
     }
   }, []);
 
-  // Perbarui daftar acara saat ada event baru disetujui admin lewat Socket.IO.
+  const loadUnreadNotifications = useCallback(async () => {
+    try {
+      const notifications = await withAuth((token) => NotificationService.list(token));
+      setUnreadNotifications(notifications.unread);
+    } catch {
+      setUnreadNotifications(0);
+    }
+  }, [withAuth]);
+
   useSocketEvent('event:published', reload);
+  useSocketEvent('notification:new', loadUnreadNotifications);
 
   useFocusEffect(
     useCallback(() => {
-      setNow(Date.now());
       if (focusedOnce.current) reload();
       else focusedOnce.current = true;
+      void loadUnreadNotifications();
       void loadPromoBanners();
-      const timer = setInterval(() => setNow(Date.now()), 60_000);
-      return () => clearInterval(timer);
-    }, [loadPromoBanners, reload]),
+    }, [loadPromoBanners, loadUnreadNotifications, reload]),
   );
 
-  // Home hanya menampilkan acara yang belum selesai.
-  const upcoming = (data?.data ?? NO_EVENTS).filter((event) => new Date(event.end_at).getTime() >= now);
-  const cities = [...new Set(upcoming.map((event) => event.venue?.city?.name).filter((name): name is string => !!name))].sort();
-  const activeCity = cities.includes(city) ? city : '';
-  const inCity = activeCity ? upcoming.filter((event) => event.venue?.city?.name === activeCity) : upcoming;
-
-  const withBanner = inCity.filter((event) => event.banner).slice(0, BANNER_LIMIT);
-  const eventBanners = withBanner.length ? withBanner : inCity.slice(0, 1);
-  const eventCategories = inCity.map((event) => getEventCategory(event.category));
-  const categories = [...new Map(eventCategories.map((entry) => [entry.slug, entry])).values()];
-  const activeCategory = categories.some(({ slug }) => slug === category) ? category : '';
-  const shown = activeCategory ? inCity.filter((_, index) => eventCategories[index].slug === activeCategory) : inCity;
-  const weekend = getWeekendBounds(now);
-  const weekendEvents = shown
-    .map((event) => ({ event, startsAt: Date.parse(event.start_at) }))
-    .filter(({ startsAt }) => startsAt >= weekend.start && startsAt < weekend.end)
-    .sort((a, b) => a.startsAt - b.startsAt);
+  const upcoming = data?.data ?? NO_EVENTS;
+  const withBanner = upcoming.filter((event) => event.banner).slice(0, BANNER_LIMIT);
+  const eventBanners = withBanner.length ? withBanner : upcoming.slice(0, 1);
   const firstName = user?.full_name?.split(' ')[0];
 
   return (
@@ -116,10 +116,11 @@ export default function HomeScreen() {
               </PressableScale>
               <PressableScale
                 onPress={() => router.navigate('/notifications')}
-                accessibilityLabel="Buka notifikasi"
+                accessibilityLabel={unreadNotifications > 0 ? `Buka notifikasi, ${unreadNotifications} belum dibaca` : 'Buka notifikasi'}
                 accessibilityRole="button"
-                className="h-12 w-12 items-center justify-center rounded-full border border-line bg-card">
+                className="relative h-12 w-12 items-center justify-center rounded-full border border-line bg-card">
                 <Icon name="notifications" size={22} />
+                {unreadNotifications > 0 && <View pointerEvents="none" className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2" style={{ backgroundColor: '#EF4444', borderColor: T.card }} />}
               </PressableScale>
               <PressableScale
                 onPress={() => router.navigate('/profile')}
@@ -170,7 +171,7 @@ export default function HomeScreen() {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={{ paddingHorizontal: 20, gap: 16 }}
                 className="mt-6">
-                {[{ slug: '', name: 'Semua', icon: 'apps' }, ...categories].map(({ slug, name, icon }) => {
+                {[{ slug: '', name: 'Semua', icon: 'apps' }, ...categoryOptions].map(({ slug, name, icon }) => {
                   const active = activeCategory === slug;
                   return (
                     <PressableScale
@@ -192,63 +193,20 @@ export default function HomeScreen() {
             </Animated.View>
           )}
 
-          <Animated.View entering={rise(210)} className="mt-6">
-            <View className="flex-row items-center justify-between gap-3 px-5">
-              <View className="flex-1">
-                <Text accessibilityRole="header" className="text-xl font-extrabold text-fg">Akan datang</Text>
-                <Text className="text-xs text-muted">
-                  {activeCity ? `Acara di ${activeCity}` : 'Acara terdekat untukmu'}
-                </Text>
-              </View>
-              <PressableScale
-                onPress={() => router.navigate('/explore')}
-                accessibilityLabel="Lihat semua acara"
-                accessibilityRole="button"
-                className="min-h-12 flex-row items-center gap-1 rounded-full bg-accent-soft px-3">
-                <Text className="text-sm font-bold text-glow">Semua</Text>
-                <Icon name="chevron_right" size={16} color={T.glow} />
-              </PressableScale>
-            </View>
-
-            <View className="mt-4">
-              {error && (
-                <View className="mx-5 mb-3">
-                  <EventFeedState message={error} onRetry={reload} />
-                </View>
-              )}
-              {shown.length > 0 ? (
-                <EventPosterCarousel
-                  key={`${width}:${shown.map((event) => event.id).join(',')}`}
-                  events={shown}
-                  width={width}
-                />
-              ) : !error && (
-                <View className="mx-5">
-                  <EventFeedState
-                    isLoading={isLoading}
-                    message={isLoading ? 'Memuat acara…' : 'Belum ada acara yang akan datang di sini.'}
-                  />
-                </View>
-              )}
-            </View>
+          <Animated.View entering={rise(70)} className="mt-5 gap-3 px-5">
+            {error && <EventFeedState message={error} onRetry={reload} />}
+            {!error && upcoming.length === 0 && (
+              <EventFeedState
+                isLoading={isLoading}
+                message={isLoading ? 'Memuat acara…' : 'Belum ada acara yang akan datang di sini.'}
+              />
+            )}
+            {upcoming.map((event, index) => (
+              <Animated.View key={event.id} entering={rise(Math.min(index, 5) * 55)}>
+                <EventImageCard event={event} width={width - 40} />
+              </Animated.View>
+            ))}
           </Animated.View>
-
-          {((data && !error) || weekendEvents.length > 0) && (
-            <Animated.View entering={rise(280)} className="mt-8 gap-3 px-5">
-              <Text accessibilityRole="header" className="text-xl font-extrabold text-fg">
-                Akhir Pekan Ini
-              </Text>
-              {weekendEvents.length > 0 ? (
-                <View className="gap-2">
-                  {weekendEvents.map(({ event }) => (
-                    <EventRow key={event.id} event={event} showSchedule />
-                  ))}
-                </View>
-              ) : (
-                <EventFeedState message="Belum ada acara akhir pekan ini." />
-              )}
-            </Animated.View>
-          )}
         </View>
       </ScrollView>
 

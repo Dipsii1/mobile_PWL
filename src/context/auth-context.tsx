@@ -4,6 +4,8 @@ import { ApiError } from '@/lib/api';
 import { disconnectSocket } from '@/lib/socket';
 import { deleteItem, getItem, setItem } from '@/lib/token-storage';
 import { AuthService } from '@/services/auth.service';
+import { PUSH_TOKEN_KEY } from '@/lib/push-notifications';
+import { NotificationService } from '@/services/notification.service';
 import type {
   AuthUser,
   LoginInput,
@@ -173,6 +175,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function signOut() {
+    const pushToken = await getItem(PUSH_TOKEN_KEY);
+    try {
+      if (token && pushToken) await NotificationService.removePushToken(token, pushToken);
+    } catch {
+      // Tetap lanjut keluar walau penghapusan token push gagal.
+    }
+    await deleteItem(PUSH_TOKEN_KEY);
     try {
       if (token) await AuthService.logout(token);
     } catch {

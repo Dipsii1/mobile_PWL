@@ -116,6 +116,9 @@ export default function TicketDetailScreen() {
                 <DetailCell label="Venue" value={venue} />
                 <DetailCell label="Kategori" value={category} />
               </View>
+              <View className="mt-3 flex-row gap-4">
+                <DetailCell label="Jenis Tiket" value={ticket.ticket_type.name} />
+              </View>
 
               <View className="relative my-3 flex-row items-center">
                 <View className="flex-1 border-t border-dashed border-line" />

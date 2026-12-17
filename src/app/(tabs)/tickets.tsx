@@ -23,6 +23,8 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'active', label: 'Tiket aktif' },
   { key: 'orders', label: 'Daftar transaksi' },
 ];
+const TICKET_PAGE_SIZE = 50;
+const ORDER_PAGE_SIZE = 20;
 
 // Warna sukses/bahaya sama dengan TONES di dialog.tsx.
 const SUCCESS = '#0EA472';
@@ -53,7 +55,7 @@ function TabSwitcher({ tab, onChange }: { tab: Tab; onChange: (tab: Tab) => void
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             className="min-h-14 flex-1 items-center justify-center">
-            <Text className={`text-sm font-extrabold uppercase tracking-wide ${active ? 'text-fg' : 'text-muted'}`}>{item.label}</Text>
+            <Text className={active ? 'text-sm font-extrabold uppercase tracking-wide text-fg' : 'text-sm font-extrabold uppercase tracking-wide text-muted'}>{item.label}</Text>
           </Pressable>
         );
       })}
@@ -68,16 +70,29 @@ export default function TicketsScreen() {
   const [tab, setTab] = useState<Tab>('active');
   const [tickets, setTickets] = useState<MyTicket[] | null>(null);
   const [orders, setOrders] = useState<MyOrder[] | null>(null);
+  const [ticketPage, setTicketPage] = useState(1);
+  const [orderPage, setOrderPage] = useState(1);
+  const [ticketHasMore, setTicketHasMore] = useState(false);
+  const [orderHasMore, setOrderHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
-  // shortcut: hanya 50 tiket & 20 transaksi terbaru, tambah paginasi bila riwayat pembeli makin panjang.
   const load = useCallback(async () => {
     try {
-      const [ticketList, orderList] = await Promise.all([withAuth(OrderService.getMyTickets), withAuth(OrderService.getMyOrders)]);
+      const [ticketList, orderList] = await Promise.all([
+        withAuth((token) => OrderService.getMyTickets(token, 1, TICKET_PAGE_SIZE)),
+        withAuth((token) => OrderService.getMyOrders(token, 1, ORDER_PAGE_SIZE)),
+      ]);
       setTickets(ticketList.data);
       setOrders(orderList.data);
+      setTicketPage(ticketList.page);
+      setOrderPage(orderList.page);
+      setTicketHasMore(ticketList.page < ticketList.totalPages);
+      setOrderHasMore(orderList.page < orderList.totalPages);
+      setMoreError(null);
       setError(null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Gagal memuat tiket. Coba lagi.');
@@ -86,7 +101,7 @@ export default function TicketsScreen() {
     }
   }, [withAuth]);
 
-  // Muat ulang tiap tab dibuka (mis. setelah selesai bayar).
+  // Muat ulang halaman pertama tiap tab dibuka (mis. setelah selesai bayar).
   useFocusEffect(
     useCallback(() => {
       load();
@@ -104,6 +119,37 @@ export default function TicketsScreen() {
     setRefreshing(false);
   }
 
+  async function loadMore() {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    setMoreError(null);
+    try {
+      if (tab === 'active' && ticketHasMore) {
+        const result = await withAuth((token) => OrderService.getMyTickets(token, ticketPage + 1, TICKET_PAGE_SIZE));
+        setTickets((current) => {
+          const existing = current ?? [];
+          const seen = new Set(existing.map((ticket) => ticket.id));
+          return [...existing, ...result.data.filter((ticket) => !seen.has(ticket.id))];
+        });
+        setTicketPage(result.page);
+        setTicketHasMore(result.page < result.totalPages);
+      } else if (tab === 'orders' && orderHasMore) {
+        const result = await withAuth((token) => OrderService.getMyOrders(token, orderPage + 1, ORDER_PAGE_SIZE));
+        setOrders((current) => {
+          const existing = current ?? [];
+          const seen = new Set(existing.map((order) => order.id));
+          return [...existing, ...result.data.filter((order) => !seen.has(order.id))];
+        });
+        setOrderPage(result.page);
+        setOrderHasMore(result.page < result.totalPages);
+      }
+    } catch (e) {
+      setMoreError(e instanceof ApiError ? e.message : 'Data berikutnya gagal dimuat. Coba lagi.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
   function resume(order: MyOrder) {
     if (!order.payment?.method) return;
     router.push({
@@ -114,6 +160,7 @@ export default function TicketsScreen() {
 
   const activeTickets = (tickets ?? []).filter((ticket) => isActiveTicket(ticket, now));
   const loading = !error && (tickets === null || orders === null);
+  const hasMore = tab === 'active' ? ticketHasMore : orderHasMore;
 
   return (
     <TabFade>
@@ -122,7 +169,7 @@ export default function TicketsScreen() {
         <View className="w-full max-w-[640px] self-center">
           <Text accessibilityRole="header" className="px-6 text-[28px] font-extrabold tracking-tight text-fg">Tiketku</Text>
           <View className="mt-3">
-            <TabSwitcher tab={tab} onChange={setTab} />
+            <TabSwitcher tab={tab} onChange={(nextTab) => { setTab(nextTab); setMoreError(null); }} />
           </View>
         </View>
       </View>
@@ -156,7 +203,7 @@ export default function TicketsScreen() {
                   event={ticket.event}
                   count={1}
                   status={{ label: 'Lihat tiket', color: SUCCESS }}
-                  accessibilityLabel={`Buka e-tiket ${ticket.ticket_code}, ${ticket.event.title}`}
+                  accessibilityLabel={'Buka e-tiket ' + ticket.ticket_code + ', ' + ticket.event.title}
                   onPress={() => router.push({ pathname: '/ticket/[id]', params: { id: ticket.id } })}
                 />
               ))}
@@ -165,8 +212,12 @@ export default function TicketsScreen() {
                   <View className="h-16 w-16 items-center justify-center rounded-3xl bg-accent-soft">
                     <Icon name="qr_code_2" size={32} color={T.accent} />
                   </View>
-                  <Text className="mt-4 text-base font-extrabold text-fg">Belum ada tiket aktif</Text>
-                  <Text className="mt-1 text-center text-sm leading-5 text-muted">Tiket konser yang sudah lunas akan muncul di sini.</Text>
+                  <Text className="mt-4 text-base font-extrabold text-fg">
+                    {ticketHasMore ? 'Belum ada tiket aktif di daftar ini' : 'Belum ada tiket aktif'}
+                  </Text>
+                  <Text className="mt-1 text-center text-sm leading-5 text-muted">
+                    {ticketHasMore ? 'Muat halaman berikutnya untuk mencari tiket lainnya.' : 'Tiket konser yang sudah lunas akan muncul di sini.'}
+                  </Text>
                   <PressableScale
                     onPress={() => router.navigate('/explore')}
                     accessibilityRole="button"
@@ -192,13 +243,13 @@ export default function TicketsScreen() {
                     event={event}
                     count={count}
                     status={status}
-                    accessibilityLabel={`${event.title}, ${count} tiket, ${status.label}`}
+                    accessibilityLabel={event.title + ', ' + count + ' tiket, ' + status.label}
                     onPress={() => router.push({ pathname: '/order/[id]', params: { id: order.id } })}>
                     {canResumePayment(order, now) && (
                       <PressableScale
                         onPress={() => resume(order)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Lanjut bayar pesanan ${order.order_number}`}
+                        accessibilityLabel={'Lanjut bayar pesanan ' + order.order_number}
                         className="mt-4 h-11 flex-row items-center justify-center gap-2 rounded-full bg-accent">
                         <Icon name="payments" size={18} color={T.onAccent} />
                         <Text className="font-extrabold text-on-accent">Lanjut bayar</Text>
@@ -213,6 +264,23 @@ export default function TicketsScreen() {
                 </View>
               )}
             </Animated.View>
+          )}
+
+          {!loading && hasMore && (
+            <View className="mt-4">
+              {!!moreError && <View className="mb-3"><EventFeedState message={moreError} onRetry={loadMore} /></View>}
+              <PressableScale
+                onPress={loadMore}
+                disabled={loadingMore}
+                accessibilityRole="button"
+                accessibilityLabel={tab === 'active' ? 'Muat tiket lainnya' : 'Muat transaksi lainnya'}
+                className="h-12 flex-row items-center justify-center gap-2 rounded-2xl border border-line bg-card">
+                <Icon name={loadingMore ? 'hourglass_top' : 'expand_more'} size={19} color={T.glow} />
+                <Text className="font-bold text-fg">
+                  {loadingMore ? 'Memuat…' : tab === 'active' ? 'Muat tiket lainnya' : 'Muat transaksi lainnya'}
+                </Text>
+              </PressableScale>
+            </View>
           )}
         </View>
       </ScrollView>
