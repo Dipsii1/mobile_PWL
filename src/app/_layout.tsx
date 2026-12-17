@@ -56,6 +56,7 @@ function RootNavigator() {
   return (
     <Stack screenOptions={{ headerShown: false, animation: 'fade_from_bottom' }}>
       <Stack.Screen name="index" />
+      <Stack.Screen name="verify-email" options={{ animation: 'slide_from_right' }} />
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="welcome" />
         <Stack.Screen name="auth" options={{ animation: 'slide_from_right' }} />

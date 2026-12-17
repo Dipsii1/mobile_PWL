@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CityPicker } from '@/components/tixo/city-picker';
 import { EventFeedState } from '@/components/tixo/event-feed-state';
 import { EventRow } from '@/components/tixo/event-row';
-import { EventBannerCarousel, EventPosterCarousel } from '@/components/tixo/home-event-carousels';
+import { EventBannerCarousel, EventPosterCarousel, PromoBannerCarousel } from '@/components/tixo/home-event-carousels';
 import { Icon } from '@/components/tixo/icon';
 import { PressableScale } from '@/components/tixo/pressable-scale';
 import { TabFade } from '@/components/tixo/tab-fade';
@@ -17,6 +17,8 @@ import { useAuth } from '@/context/auth-context';
 import { useEventList } from '@/hooks/use-events';
 import { useSocketEvent } from '@/hooks/use-socket-event';
 import { getEventCategory, getWeekendBounds } from '@/lib/event';
+import { BannerService } from '@/services/banner.service';
+import type { PromoBanner } from '@/types/banner.types';
 import type { BackendEvent } from '@/types/event.types';
 
 // shortcut: kota & filter dihitung dari 50 event pertama, ganti ke query `location` backend bila event makin banyak.
@@ -33,8 +35,17 @@ export default function HomeScreen() {
   const [city, setCity] = useState('');
   const [category, setCategory] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [promoBanners, setPromoBanners] = useState<PromoBanner[]>([]);
   const { data, error, isLoading, reload } = useEventList(1, HOME_LIMIT);
   const focusedOnce = useRef(false);
+
+  const loadPromoBanners = useCallback(async () => {
+    try {
+      setPromoBanners(await BannerService.getActive());
+    } catch {
+      setPromoBanners([]);
+    }
+  }, []);
 
   // Perbarui daftar acara saat ada event baru disetujui admin lewat Socket.IO.
   useSocketEvent('event:published', reload);
@@ -44,9 +55,10 @@ export default function HomeScreen() {
       setNow(Date.now());
       if (focusedOnce.current) reload();
       else focusedOnce.current = true;
+      void loadPromoBanners();
       const timer = setInterval(() => setNow(Date.now()), 60_000);
       return () => clearInterval(timer);
-    }, [reload]),
+    }, [loadPromoBanners, reload]),
   );
 
   // Home hanya menampilkan acara yang belum selesai.
@@ -56,7 +68,7 @@ export default function HomeScreen() {
   const inCity = activeCity ? upcoming.filter((event) => event.venue?.city?.name === activeCity) : upcoming;
 
   const withBanner = inCity.filter((event) => event.banner).slice(0, BANNER_LIMIT);
-  const banners = withBanner.length ? withBanner : inCity.slice(0, 1);
+  const eventBanners = withBanner.length ? withBanner : inCity.slice(0, 1);
   const eventCategories = inCity.map((event) => getEventCategory(event.category));
   const categories = [...new Map(eventCategories.map((entry) => [entry.slug, entry])).values()];
   const activeCategory = categories.some(({ slug }) => slug === category) ? category : '';
@@ -133,13 +145,21 @@ export default function HomeScreen() {
             </PressableScale>
           </Animated.View>
 
-          {banners.length > 0 && (
+          {(promoBanners.length > 0 || eventBanners.length > 0) && (
             <Animated.View entering={rise(70)} className="mt-5">
-              <EventBannerCarousel
-                key={`${width}:${banners.map((event) => event.id).join(',')}`}
-                events={banners}
-                width={width - 42}
-              />
+              {promoBanners.length > 0 ? (
+                <PromoBannerCarousel
+                  key={`${width}:${promoBanners.map((banner) => banner.public_id).join(',')}`}
+                  banners={promoBanners}
+                  width={width - 42}
+                />
+              ) : (
+                <EventBannerCarousel
+                  key={`${width}:${eventBanners.map((event) => event.id).join(',')}`}
+                  events={eventBanners}
+                  width={width - 42}
+                />
+              )}
             </Animated.View>
           )}
 

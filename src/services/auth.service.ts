@@ -36,4 +36,7 @@ export const AuthService = {
 
   requestEmailVerification: (email: string) =>
     request<MessageResult>('/auth/verify-email/request', { method: 'POST', body: { email } }),
+
+  confirmEmailVerification: (token: string) =>
+    request<MessageResult>('/auth/verify-email/confirm', { method: 'POST', body: { token } }),
 };

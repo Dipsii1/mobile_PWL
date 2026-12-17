@@ -1,5 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
+import * as Linking from 'expo-linking';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -17,6 +18,7 @@ import Animated, {
 import { T } from '@/constants/tixo';
 import { formatEventDate, getEventCategory } from '@/lib/event';
 import type { BackendEvent } from '@/types/event.types';
+import type { PromoBanner } from '@/types/banner.types';
 
 import { EventArt } from './event-art';
 import { PressableScale } from './pressable-scale';
@@ -87,6 +89,77 @@ export function EventBannerCarousel({ events, width }: { events: BackendEvent[];
               style={{ width: dotWidth }}
               className="h-12 items-center justify-center">
               <BannerDot index={index} width={width} scrollX={scrollX} />
+            </PressableScale>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+export function PromoBannerCarousel({ banners, width }: { banners: PromoBanner[]; width: number }) {
+  const [active, setActive] = useState(0);
+  const scroller = useAnimatedRef<Animated.ScrollView>();
+  const dotWidth = Math.min(48, Math.floor(width / Math.max(banners.length, 1)));
+
+  function goTo(index: number) {
+    scroller.current?.scrollTo({ x: index * width, animated: true });
+    setActive(index);
+  }
+
+  return (
+    <View className="mx-5 overflow-hidden rounded-[24px] border border-line bg-card">
+      <Animated.ScrollView
+        ref={scroller}
+        horizontal
+        pagingEnabled
+        onMomentumScrollEnd={(event) => {
+          const index = Math.round(event.nativeEvent.contentOffset.x / width);
+          setActive(Math.max(0, Math.min(index, banners.length - 1)));
+        }}
+        showsHorizontalScrollIndicator={false}>
+        {banners.map((banner) => (
+          <PressableScale
+            key={banner.public_id}
+            onPress={() => banner.url && void Linking.openURL(banner.url).catch(() => {})}
+            disabled={!banner.url}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !banner.url }}
+            accessibilityLabel={banner.title ? `Banner promosi: ${banner.title}` : 'Banner promosi'}
+            style={{ width, aspectRatio: 2.5 }}
+            className="justify-end overflow-hidden bg-card px-5 pb-5 pt-4">
+            <View className="absolute inset-0">
+              <EventArt uri={banner.image} />
+            </View>
+            {banner.title && (
+              <>
+                <LinearGradient
+                  colors={[T.bg, 'transparent']}
+                  start={{ x: 0, y: 0.8 }}
+                  end={{ x: 1, y: 0.35 }}
+                  style={StyleSheet.absoluteFill}
+                  pointerEvents="none"
+                />
+                <Text className="w-3/4 text-[22px] font-extrabold leading-7 text-fg" numberOfLines={2}>
+                  {banner.title}
+                </Text>
+              </>
+            )}
+          </PressableScale>
+        ))}
+      </Animated.ScrollView>
+      {banners.length > 1 && (
+        <View className="flex-row justify-center border-t border-line">
+          {banners.map((banner, index) => (
+            <PressableScale
+              key={banner.public_id}
+              onPress={() => goTo(index)}
+              accessibilityRole="button"
+              accessibilityLabel={`Banner ${index + 1} dari ${banners.length}${banner.title ? `, ${banner.title}` : ''}`}
+              accessibilityState={{ selected: active === index }}
+              style={{ width: dotWidth }}
+              className="h-12 items-center justify-center">
+              <View className={`h-1.5 rounded-full ${active === index ? 'w-5 bg-accent' : 'w-1.5 bg-muted'}`} />
             </PressableScale>
           ))}
         </View>
